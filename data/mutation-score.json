@@ -1,7 +1,7 @@
 {
   "latest": {
-    "date": "2026-11-23",
-    "commitSha": "6b165f27f9f844f44735a419a6fd4175e09bf4ee",
+    "date": "2026-11-30",
+    "commitSha": "104a60f378264229b6a4f9b1356fa88985d28727",
     "mutationScore": 56,
     "killed": 1193,
     "survived": 614,
@@ -133,6 +133,16 @@
     {
       "date": "2026-11-23",
       "commitSha": "6b165f27f9f844f44735a419a6fd4175e09bf4ee",
+      "mutationScore": 56,
+      "killed": 1193,
+      "survived": 614,
+      "timeout": 1,
+      "noCoverage": 323,
+      "totalMutants": 2131
+    },
+    {
+      "date": "2026-11-30",
+      "commitSha": "104a60f378264229b6a4f9b1356fa88985d28727",
       "mutationScore": 56,
       "killed": 1193,
       "survived": 614,
