@@ -1,0 +1,58 @@
+{
+  "date": "2026-12-07",
+  "commitSha": "c96174c5c2e76ede50b8dbc671d8489d028713f5",
+  "cases": [
+    {
+      "name": "open_case_study — named project",
+      "status": "passed",
+      "durationMs": 9442
+    },
+    {
+      "name": "open_resume — resume request",
+      "status": "failed",
+      "durationMs": 42022,
+      "error": "Error: parseAgentResponse: no UIMessage chunks were parsed from the SSE response"
+    },
+    {
+      "name": "focus_section — tech stack overview",
+      "status": "passed",
+      "durationMs": 49524
+    },
+    {
+      "name": "set_theme — dark mode",
+      "status": "passed",
+      "durationMs": 28567
+    },
+    {
+      "name": "trigger_ui_state — tech highlight",
+      "status": "passed",
+      "durationMs": 37951
+    },
+    {
+      "name": "query_jared_memory — background question",
+      "status": "passed",
+      "durationMs": 39650
+    },
+    {
+      "name": "plain conversation — off-topic decline",
+      "status": "failed",
+      "durationMs": 22506,
+      "error": "Error: parseAgentResponse: no UIMessage chunks were parsed from the SSE response"
+    },
+    {
+      "name": "plain conversation — trivial math",
+      "status": "passed",
+      "durationMs": 32650
+    },
+    {
+      "name": "query_jared_memory — education facts",
+      "status": "passed",
+      "durationMs": 23713
+    },
+    {
+      "name": "query_jared_memory — leadership facts",
+      "status": "passed",
+      "durationMs": 55380
+    }
+  ]
+}
