@@ -38,6 +38,13 @@ describe('extractInlineScriptHashes', () => {
     ]);
   });
 
+  it('ends a script at end tags with whitespace or junk before >', () => {
+    const html = '<script>a()</script ><script>b()</script\tfoo>';
+    expect(extractInlineScriptHashes(html)).toEqual(
+      [hashOf('a()'), hashOf('b()')].sort(),
+    );
+  });
+
   it('dedupes repeated scripts', () => {
     const html = '<script>x()</script><script>x()</script>';
     expect(extractInlineScriptHashes(html)).toEqual([hashOf('x()')]);
