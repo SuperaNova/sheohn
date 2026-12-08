@@ -28,7 +28,7 @@
     },
 
     {
-      "description": "Hold zod below 4.5: ai's client stream parsing bundles it and 4.6 adds ~7.5 kB to CommandDeck",
+      "description": "Hold zod below 4.5: 4.6 defeats tree-shaking of the AI SDK's zod v3 path and adds ~7.5 kB to the chat chunk",
       "matchPackageNames": ["zod"],
       "allowedVersions": "<4.5"
     },
@@ -40,16 +40,88 @@
     },
 
     {
-      "description": "Group ALL non-major updates into one PR and auto-merge",
+      "description": "Dev tooling: remaining devDependencies, non-major, automerge",
+      "matchDepTypes": ["devDependencies"],
       "matchUpdateTypes": ["minor", "patch", "pin", "digest"],
-      "groupName": "all non-major dependencies",
-      "groupSlug": "all-non-major",
+      "groupName": "dev tooling",
+      "groupSlug": "dev-tooling",
       "automerge": true,
       "automergeType": "pr"
     },
 
     {
-      "description": "One PR per major update — manual review required, never grouped",
+      "description": "GitHub Actions: non-major, automerge",
+      "matchManagers": ["github-actions"],
+      "matchUpdateTypes": ["minor", "patch", "pin", "digest"],
+      "groupName": "github actions",
+      "groupSlug": "github-actions",
+      "automerge": true,
+      "automergeType": "pr"
+    },
+
+    {
+      "description": "Runtime dependencies: remaining non-major, manual merge",
+      "matchDepTypes": ["dependencies"],
+      "matchUpdateTypes": ["minor", "patch", "pin", "digest"],
+      "groupName": "runtime dependencies",
+      "groupSlug": "runtime-dependencies",
+      "automerge": false
+    },
+
+    {
+      "description": "AI SDK: affects the chat chunk, check size-limit",
+      "matchPackageNames": ["ai", "@ai-sdk/**"],
+      "matchUpdateTypes": ["minor", "patch", "pin", "digest"],
+      "groupName": "ai sdk",
+      "groupSlug": "ai-sdk",
+      "automerge": false
+    },
+
+    {
+      "description": "OG image: pre-1.0 satori minors can break rendering",
+      "matchPackageNames": ["satori", "@resvg/resvg-js"],
+      "matchUpdateTypes": ["minor", "patch", "pin", "digest"],
+      "groupName": "og image",
+      "groupSlug": "og-image",
+      "automerge": false
+    },
+
+    {
+      "description": "Tailwind core and plugins move in lockstep",
+      "matchPackageNames": ["tailwindcss", "@tailwindcss/**"],
+      "matchUpdateTypes": ["minor", "patch", "pin", "digest"],
+      "groupName": "tailwind",
+      "groupSlug": "tailwind",
+      "automerge": false
+    },
+
+    {
+      "description": "Astro core and integrations, manual merge",
+      "matchPackageNames": ["astro", "@astrojs/**"],
+      "matchUpdateTypes": ["minor", "patch", "pin", "digest"],
+      "groupName": "astro",
+      "groupSlug": "astro",
+      "automerge": false
+    },
+
+    {
+      "description": "Svelte core and tooling, manual merge",
+      "matchPackageNames": [
+        "svelte",
+        "@sveltejs/**",
+        "svelte-check",
+        "svelte-eslint-parser",
+        "prettier-plugin-svelte",
+        "eslint-plugin-svelte"
+      ],
+      "matchUpdateTypes": ["minor", "patch", "pin", "digest"],
+      "groupName": "svelte",
+      "groupSlug": "svelte",
+      "automerge": false
+    },
+
+    {
+      "description": "One PR per major update - manual review required, never grouped",
       "matchUpdateTypes": ["major"],
       "automerge": false,
       "labels": ["dependencies", "major-update"]
