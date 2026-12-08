@@ -9,7 +9,7 @@ test.describe('Stale-info notice', () => {
     await page.goto('/?notice=on');
     const strip = page.locator(notice);
     await expect(strip).toBeVisible();
-    await expect(strip).toContainText(/last reviewed|light maintenance/);
+    await expect(strip).toContainText(/last reviewed|unfinished or outdated/);
 
     const stripBox = await strip.boundingBox();
     const kickerBox = await page
