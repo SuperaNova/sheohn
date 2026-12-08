@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 
-const SCRIPT_ELEMENT = /<script\b([^>]*)>([\s\S]*?)<\/script>/gi;
+const SCRIPT_ELEMENT = /<script\b([^>]*)>([\s\S]*?)<\/script[^>]*>/gi;
 const EXECUTABLE_TYPES = new Set([
   '',
   'module',
