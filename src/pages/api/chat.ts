@@ -1,24 +1,49 @@
 import {
   streamText,
-  embed,
   tool,
   stepCountIs,
   convertToModelMessages,
   type UIMessage,
 } from 'ai';
+import { waitUntil } from '@vercel/functions';
 import { createGoogleGenerativeAI } from '@ai-sdk/google';
 import { z } from 'zod';
 import type { APIRoute } from 'astro';
-import { getCollection } from 'astro:content';
-import { createRateLimiter, safeLimit } from '../../lib/ratelimit';
+import { getCollection, getEntry } from 'astro:content';
+import {
+  createRateLimiter,
+  readKillSwitch,
+  safeLimit,
+} from '../../lib/ratelimit';
+import {
+  CHAT_DAILY_BUDGET,
+  CHAT_GLOBAL_PER_MINUTE,
+  CHAT_IP_DAILY_BUDGET,
+  decideChatAdmission,
+  isLoopbackAddress,
+} from '../../lib/chat-guard';
 import { SYSTEM_PROMPT } from '../../lib/prompts';
 import { personalInfo } from '../../data/personalInfo';
+import { siteNotice } from '../../data/site-notice';
+import { freshnessNote } from '../../lib/stale-notice';
+import type { RagQueryResult } from '../../lib/rag';
+import { searchFacts } from '../../lib/rag-search';
 import {
-  RAG_MIN_SCORE,
-  getVectorIndex,
-  type RagFact,
-  type RagQueryResult,
-} from '../../lib/rag';
+  recordAgentCacheEvent,
+  recordAgentModelFallback,
+  recordAgentRequest,
+  recordAgentTurn,
+  recordGuardrailTrip,
+} from '../../lib/agent-redis';
+import { isDeclaredBodyTooLarge } from '../../lib/body-limit';
+import { createOutputGuard } from '../../lib/output-guard';
+import { collectToolNames } from '../../lib/agent-metrics';
+import {
+  CHAT_MODEL_FALLBACK,
+  CHAT_MODEL_PRIMARY,
+  FIRST_CHUNK_TIMEOUT_MS,
+} from '../../lib/chat-model';
+import { withModelFallbacks } from '../../lib/model-fallback';
 
 /**
  * AI Chatbot API Endpoint (/api/chat)
@@ -27,7 +52,7 @@ import {
  * Google Gemini via the Vercel AI SDK, and streams the text and tool-calls back.
  *
  * Architecture Flow:
- * 1. Rate Limiting: IP-based throttling using Upstash Redis.
+ * 1. Admission: kill switch, per-IP limit, global limit and daily budget (Upstash Redis).
  * 2. Validation: Strict Zod parsing of the incoming message shape to prevent abuse.
  * 3. LLM Invocation: Sends context, user messages, and tool definitions to Gemini.
  * 4. RAG Integration: One of the tools (`query_jared_memory`) queries an Upstash Vector DB
@@ -39,6 +64,23 @@ import {
 export const prerender = false;
 
 const ratelimit = createRateLimiter('ratelimit_chat', 10, '1 m');
+const ipDailyRatelimit = createRateLimiter(
+  'ratelimit_chat_ip_daily',
+  CHAT_IP_DAILY_BUDGET,
+  '1 d',
+  'fixed',
+);
+const globalRatelimit = createRateLimiter(
+  'ratelimit_chat_global',
+  CHAT_GLOBAL_PER_MINUTE,
+  '1 m',
+);
+const dailyRatelimit = createRateLimiter(
+  'ratelimit_chat_daily',
+  CHAT_DAILY_BUDGET,
+  '1 d',
+  'fixed',
+);
 
 // Explicitly pass the API key; Astro SSR may not expose process.env to the SDK auto-detector
 const google = createGoogleGenerativeAI({
@@ -71,82 +113,68 @@ const ChatBodySchema = z.object({
 // inflate the LLM context (and the bill) with a giant payload.
 const MAX_BODY_BYTES = 32_000;
 
-// Retries a transient failure (network blip, brief provider hiccup) with a
-// short backoff before giving up, so the RAG tool doesn't hard-fail on the
-// first blip.
-async function withRetry<T>(
-  fn: () => Promise<T>,
-  attempts = 2,
-  delayMs = 300,
-): Promise<T> {
-  let lastError: unknown;
-  for (let i = 0; i <= attempts; i++) {
-    try {
-      return await fn();
-    } catch (err) {
-      lastError = err;
-      if (i < attempts) {
-        await new Promise((resolve) => setTimeout(resolve, delayMs * (i + 1)));
-      }
-    }
-  }
-  throw lastError;
-}
+let reviewedOnPromise: Promise<string> | undefined;
 
-// Caches query_jared_memory results per warm serverless instance, so repeated
-// common questions (e.g. "what's his stack") skip the embed + vector query
-// round-trip. Capped and TTL'd so a long-lived instance can't accumulate
-// unbounded entries from varied caller input.
-const RAG_CACHE_TTL_MS = 10 * 60 * 1000;
-const RAG_CACHE_MAX_ENTRIES = 200;
-const ragCache = new Map<
-  string,
-  { result: RagQueryResult; expiresAt: number }
->();
-
-function getCachedFacts(query: string): RagQueryResult | undefined {
-  const key = query.trim().toLowerCase();
-  const cached = ragCache.get(key);
-  if (!cached) return undefined;
-  if (cached.expiresAt < Date.now()) {
-    ragCache.delete(key);
-    return undefined;
-  }
-  return cached.result;
-}
-
-function setCachedFacts(query: string, result: RagQueryResult): void {
-  const key = query.trim().toLowerCase();
-  if (ragCache.size >= RAG_CACHE_MAX_ENTRIES) {
-    const oldestKey = ragCache.keys().next().value;
-    if (oldestKey !== undefined) ragCache.delete(oldestKey);
-  }
-  ragCache.set(key, { result, expiresAt: Date.now() + RAG_CACHE_TTL_MS });
+async function loadReviewedOn(): Promise<string> {
+  const entry = await getEntry('now', 'index');
+  if (!entry) throw new Error('Missing now content');
+  return entry.data.updated;
 }
 
 export const POST: APIRoute = async ({ request, clientAddress }) => {
+  const startedAt = Date.now();
+
   if (
     !(request.headers.get('content-type') ?? '').includes('application/json')
   ) {
     return new Response('Unsupported Media Type', { status: 415 });
   }
 
+  if (
+    isDeclaredBodyTooLarge(
+      request.headers.get('content-length'),
+      MAX_BODY_BYTES,
+    )
+  ) {
+    return new Response('Payload Too Large', { status: 413 });
+  }
+
   // Trust only the platform-derived client address. x-forwarded-for is
   // client-spoofable and would let a caller rotate identities to slip the
   // rate limiter.
   const ip = clientAddress ?? '127.0.0.1';
-  const limitResult = await safeLimit(ratelimit, `ratelimit_chat_${ip}`);
+  const admission = await decideChatAdmission({
+    readKillSwitch,
+    limitIp: () => safeLimit(ratelimit, `ratelimit_chat_${ip}`),
+    limitIpDaily: isLoopbackAddress(ip)
+      ? async () => null
+      : () => safeLimit(ipDailyRatelimit, ip),
+    limitGlobal: () => safeLimit(globalRatelimit, 'global'),
+    limitDaily: () => safeLimit(dailyRatelimit, 'global'),
+  });
+  // waitUntil keeps telemetry alive past the response without blocking it.
+  waitUntil(recordAgentRequest(admission.admit ? undefined : admission.reason));
 
-  if (limitResult && !limitResult.success) {
-    const { limit, reset, remaining } = limitResult;
-    return new Response('Too Many Requests', {
-      status: 429,
-      headers: {
-        'X-RateLimit-Limit': limit.toString(),
-        'X-RateLimit-Remaining': remaining.toString(),
-        'X-RateLimit-Reset': reset.toString(),
-      },
-    });
+  if (!admission.admit) {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+    };
+    if (admission.retryAfterSeconds !== undefined) {
+      headers['Retry-After'] = admission.retryAfterSeconds.toString();
+    }
+    if (admission.ipLimit) {
+      const { limit, reset, remaining } = admission.ipLimit;
+      headers['X-RateLimit-Limit'] = limit.toString();
+      headers['X-RateLimit-Remaining'] = remaining.toString();
+      headers['X-RateLimit-Reset'] = reset.toString();
+    }
+    return new Response(
+      JSON.stringify({
+        reason: admission.reason,
+        retryAfterSeconds: admission.retryAfterSeconds,
+      }),
+      { status: admission.status, headers },
+    );
   }
 
   let payload: unknown;
@@ -192,15 +220,57 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
     .join('\n')}`;
 
   const resumeContext = `\n\nJARED'S RESUME URL: ${personalInfo.resumeUrl}`;
+  reviewedOnPromise ??= loadReviewedOn();
+  const reviewedOn = await reviewedOnPromise;
+  const freshnessContext = `\n\n${freshnessNote(reviewedOn, new Date(), siteNotice.staleAfterMonths)}`;
 
   const result = streamText({
-    model: google('gemini-3.1-flash-lite'),
-    system: SYSTEM_PROMPT + caseStudyContext + resumeContext,
+    model: withModelFallbacks(
+      [google(CHAT_MODEL_PRIMARY), google(CHAT_MODEL_FALLBACK)],
+      {
+        firstChunkTimeoutMs: FIRST_CHUNK_TIMEOUT_MS,
+        onFallback: (toModelId) =>
+          waitUntil(recordAgentModelFallback(toModelId)),
+      },
+    ),
+    system: SYSTEM_PROMPT + caseStudyContext + resumeContext + freshnessContext,
     messages,
     stopWhen: stepCountIs(5),
-    // Bounds the whole multi-step tool loop so a hung Gemini call can't hang
+    providerOptions: {
+      google: {
+        safetySettings: [
+          {
+            category: 'HARM_CATEGORY_HARASSMENT',
+            threshold: 'BLOCK_LOW_AND_ABOVE',
+          },
+          {
+            category: 'HARM_CATEGORY_HATE_SPEECH',
+            threshold: 'BLOCK_LOW_AND_ABOVE',
+          },
+          {
+            category: 'HARM_CATEGORY_SEXUALLY_EXPLICIT',
+            threshold: 'BLOCK_LOW_AND_ABOVE',
+          },
+          {
+            category: 'HARM_CATEGORY_DANGEROUS_CONTENT',
+            threshold: 'BLOCK_LOW_AND_ABOVE',
+          },
+        ],
+      },
+    },
+    experimental_transform: () =>
+      createOutputGuard((kind) => waitUntil(recordGuardrailTrip(kind))),
+    // Bounds the whole multi-step tool loop so a hung model call can't hang
     // the request indefinitely.
     timeout: { totalMs: 25_000 },
+    onFinish: ({ steps }) => {
+      waitUntil(
+        recordAgentTurn({
+          durationMs: Date.now() - startedAt,
+          toolNames: collectToolNames(steps),
+        }),
+      );
+    },
     // Cancels the Gemini stream and tool loop the moment the client
     // disconnects, instead of letting the request keep running unattended.
     abortSignal: request.signal,
@@ -276,54 +346,13 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
         inputSchema: z.object({
           query: z
             .string()
+            .max(500)
             .describe("The search query to match against Jared's facts."),
         }),
-        execute: async ({ query }): Promise<RagQueryResult> => {
-          const cached = getCachedFacts(query);
-          if (cached) return cached;
-
-          try {
-            const { embedding } = await withRetry(() =>
-              embed({
-                model: google.embeddingModel('gemini-embedding-001'),
-                value: query,
-                providerOptions: {
-                  google: {
-                    outputDimensionality: 1536,
-                  },
-                },
-              }),
-            );
-
-            // Query wider than the old topK:3 so the relevance filter below
-            // has real candidates to work with — a chunk that's actually
-            // relevant but ranked #4-6 now has a chance to clear the bar
-            // instead of never being retrieved at all.
-            const results = await withRetry(() =>
-              getVectorIndex().query({
-                vector: embedding,
-                topK: 6,
-                includeMetadata: true,
-              }),
-            );
-
-            const hits: RagFact[] = results.map((r) => ({
-              id: String(r.id),
-              text: String(r.metadata?.text ?? 'Unknown fact'),
-              score: r.score,
-            }));
-
-            const facts = hits.filter((h) => h.score >= RAG_MIN_SCORE);
-            const filteredOut = hits.filter((h) => h.score < RAG_MIN_SCORE);
-
-            const result: RagQueryResult = { query, facts, filteredOut };
-            setCachedFacts(query, result);
-            return result;
-          } catch (err) {
-            console.error('[RAG Pipeline] query_jared_memory failed:', err);
-            return { query, facts: [], filteredOut: [] };
-          }
-        },
+        execute: async ({ query }): Promise<RagQueryResult> =>
+          searchFacts(query, {
+            onCacheEvent: (kind) => waitUntil(recordAgentCacheEvent(kind)),
+          }),
       }),
     },
   });

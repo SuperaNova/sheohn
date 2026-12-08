@@ -1,6 +1,4 @@
-// Aliases for the six original CommandDeck slash commands. Each calls the
-// same ctx callback the old `DeckCommand.run` used to call directly, so
-// behavior (navigate + close deck, toggle theme, open résumé) is unchanged.
+// Aliases for the six original deck slash commands; each calls the matching ctx callback.
 
 import type { Command, ShellOutput } from '../registry';
 
@@ -19,6 +17,7 @@ function navAlias(name: string, path: string, description: string): Command {
 export const home = navAlias('home', '/', 'Go to home.');
 export const projects = navAlias('projects', '/projects', 'Go to projects.');
 export const about = navAlias('about', '/about', 'Go to about.');
+export const now = navAlias('now', '/now', 'Go to the now page.');
 export const contact = navAlias('contact', '/#contact', 'Go to contact.');
 
 export const theme: Command = {
