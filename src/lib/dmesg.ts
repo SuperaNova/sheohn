@@ -84,7 +84,7 @@ function freshnessLines({
   if (infoStale) {
     lines.push({
       tag: 'content',
-      text: 'WARN facts past their review window, treat as historical',
+      text: 'WARN some content unfinished or out of date',
     });
   }
   return lines;
