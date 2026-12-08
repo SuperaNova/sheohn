@@ -2,6 +2,7 @@ import type { APIRoute } from 'astro';
 import { z } from 'zod';
 import { getCollection } from 'astro:content';
 import { createRateLimiter, safeLimit } from '../../lib/ratelimit';
+import { isVitalValueInRange } from '../../lib/rum-metrics';
 import {
   buildKnownRoutes,
   isKnownRoute,
@@ -17,24 +18,29 @@ export const prerender = false;
 
 const MAX_BODY_BYTES = 2_000;
 
-// Anonymous by construction: route/metric/value only. No ip/userAgent/cookie
-// field exists on this schema, so none can ever reach Redis from here.
+// Anonymous by construction: the schema has no ip/userAgent/cookie field.
 const VitalsSchema = z.object({
   route: z.string().min(1).max(200),
   metric: z.enum(['lcp', 'cls', 'inp', 'pageview']),
   value: z.number().nonnegative().optional(),
 });
 
-// A per-visitor key would need an IP (or another correlating id) baked into
-// the limiter, which conflicts with the anonymity requirement — so this is
-// one global per-minute cap on total ingestion instead of a per-caller one.
+// Global cap bounds total write volume; the per-IP cap stops one client using all of it.
+// The IP is only a limiter key and is never stored.
 const ratelimit = createRateLimiter('ratelimit_vitals', 120, '1 m');
+const ipRatelimit = createRateLimiter('ratelimit_vitals_ip', 60, '1 m');
 
-export const POST: APIRoute = async ({ request }) => {
+export const POST: APIRoute = async ({ request, clientAddress }) => {
   if (
     !(request.headers.get('content-type') ?? '').includes('application/json')
   ) {
     return new Response('Unsupported Media Type', { status: 415 });
+  }
+
+  const ip = clientAddress ?? '127.0.0.1';
+  const ipLimitResult = await safeLimit(ipRatelimit, `ratelimit_vitals_${ip}`);
+  if (ipLimitResult && !ipLimitResult.success) {
+    return new Response('Too Many Requests', { status: 429 });
   }
 
   const limitResult = await safeLimit(ratelimit, 'global');
@@ -63,8 +69,12 @@ export const POST: APIRoute = async ({ request }) => {
     return new Response('Bad Request', { status: 400 });
   }
 
-  // Known-route allowlist BEFORE any Redis write — an arbitrary posted route
-  // string would otherwise mint an unbounded number of Redis keys.
+  // Out-of-range samples are dropped silently; sendBeacon ignores the response.
+  if (metric !== 'pageview' && !isVitalValueInRange(metric, value as number)) {
+    return new Response(null, { status: 204 });
+  }
+
+  // Route allowlist before any Redis write; arbitrary routes would mint unbounded keys.
   let knownRoutes: string[];
   try {
     const projects = await getCollection('projects');
@@ -88,8 +98,7 @@ export const POST: APIRoute = async ({ request }) => {
       await recordVital({ route, metric, value: value as number, date });
     }
   } catch (err) {
-    // sendBeacon never inspects the response — log and still return 204 so
-    // the browser doesn't retry a beacon over a storage-layer hiccup.
+    // sendBeacon ignores the response; log and return 204 so the browser doesn't retry.
     console.error('[vitals] record failed:', err);
   }
 

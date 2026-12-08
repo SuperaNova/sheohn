@@ -53,16 +53,22 @@ function scaleValue(metric: MetricKind, value: number): number {
   return metric === 'cls' ? value * 1000 : value;
 }
 
-/** Maps a raw metric value (ms for lcp/inp, unitless score for cls) to its bucket label. */
-export function bucketFor(metric: MetricKind, value: number): string {
-  const scaled = scaleValue(metric, value);
-  const boundaries = boundariesFor(metric);
+/** Maps a value to the label of the boundary range it falls in (last label if none match). */
+export function bucketForBoundaries(
+  boundaries: BucketBoundary[],
+  value: number,
+): string {
   let lastLabel = '';
   for (const b of boundaries) {
     lastLabel = b.label;
-    if (scaled >= b.min && scaled < b.max) return b.label;
+    if (value >= b.min && value < b.max) return b.label;
   }
   return lastLabel;
+}
+
+/** Maps a raw metric value (ms for lcp/inp, unitless score for cls) to its bucket label. */
+export function bucketFor(metric: MetricKind, value: number): string {
+  return bucketForBoundaries(boundariesFor(metric), scaleValue(metric, value));
 }
 
 /**
@@ -109,4 +115,20 @@ export function estimatePercentiles(
     p75: descale(estimatePercentile(buckets, boundaries, 0.75)),
     p95: descale(estimatePercentile(buckets, boundaries, 0.95)),
   };
+}
+
+const MAX_VITAL_VALUE: Record<MetricKind, number> = {
+  lcp: 60_000,
+  inp: 60_000,
+  cls: 10,
+};
+
+/** Rejects non-finite, negative or implausibly large samples before they reach a bucket. */
+export function isVitalValueInRange(
+  metric: MetricKind,
+  value: number,
+): boolean {
+  return (
+    Number.isFinite(value) && value >= 0 && value <= MAX_VITAL_VALUE[metric]
+  );
 }

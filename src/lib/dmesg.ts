@@ -1,7 +1,5 @@
-// Pure, client-safe dmesg-style line builders shared by Loader.svelte (first
-// visit) and DeckBootLog.svelte (first deck open). No node imports — do NOT
-// import boot-data.ts here (see its doc comment for why); BootInfo comes
-// from boot-info.ts instead.
+// Client-safe dmesg-style line builders for Loader and DeckBootLog. Don't import boot-data.ts
+// here; BootInfo comes from boot-info.ts.
 import type { BootInfo } from './boot-info';
 
 export interface DmesgLine {
@@ -17,12 +15,7 @@ interface RawLine {
   text: string;
 }
 
-/**
- * Formats a fake kernel-style monotonic timestamp: seconds right-padded to a
- * minimum field width of 4 with spaces, 6 fixed decimal places.
- * `[ {0,3}\d+\.\d{6}]` for any input — width only grows past 4 once the
- * whole-seconds part itself needs more digits.
- */
+/** Fake kernel monotonic timestamp: seconds space-padded to width 4, 6 decimals. */
 export function formatDmesgTimestamp(seconds: number): string {
   const [secPart, fracPart] = seconds.toFixed(6).split('.');
   return `[${(secPart ?? '0').padStart(4, ' ')}.${fracPart}]`;
@@ -38,10 +31,8 @@ function toLines(raw: RawLine[], offsetsSec: number[]): DmesgLine[] {
   }));
 }
 
-// Deterministic, strictly-monotonic, non-linear offsets (clusters of close
-// lines + longer "pause" jumps) — mirrors how a real boot log's timestamps
-// bunch up around fast steps and stretch out around slow ones. No
-// Math.random(): screenshots and e2e stay stable across runs.
+// Deterministic, strictly-monotonic offsets (bursts plus pauses); no Math.random so
+// screenshots and e2e stay stable.
 const LOADER_OFFSETS_SEC = [
   // core
   0.001379, 0.001501, 0.001688, 0.001854, 0.002012,
@@ -77,7 +68,36 @@ const DECK_OFFSETS_SEC = [
   0.000892, 0.0413, 0.0419, 0.0424, 0.3187, 0.3192, 0.8045,
 ];
 
-export function buildLoaderLines(bootInfo: BootInfo): DmesgLine[] {
+export interface FreshnessOptions {
+  reviewedOn?: string;
+  infoStale?: boolean;
+}
+
+function freshnessLines({
+  reviewedOn,
+  infoStale,
+}: FreshnessOptions): RawLine[] {
+  if (!reviewedOn) return [];
+  const lines: RawLine[] = [
+    { tag: 'content', text: `facts last reviewed ${reviewedOn}` },
+  ];
+  if (infoStale) {
+    lines.push({
+      tag: 'content',
+      text: 'WARN some content unfinished or out of date',
+    });
+  }
+  return lines;
+}
+
+// Spliced in right after the content group so later loader offsets stay unchanged.
+const FRESHNESS_OFFSETS_SEC = [0.019601, 0.019873];
+const FRESHNESS_INSERT_INDEX = 9;
+
+export function buildLoaderLines(
+  bootInfo: BootInfo,
+  freshness: FreshnessOptions = {},
+): DmesgLine[] {
   const raw: RawLine[] = [
     { text: `sheohn.os ${bootInfo.commitSha} — static build online` },
     { tag: 'build', text: `image assembled ${bootInfo.buildTimestamp}` },
@@ -94,6 +114,7 @@ export function buildLoaderLines(bootInfo: BootInfo): DmesgLine[] {
     },
     { tag: 'vfs', text: 'mounted ~/work (shell virtual filesystem)' },
     { tag: 'content', text: 'mdx collections validated against schema' },
+    ...freshnessLines(freshness),
     { tag: 'fonts', text: 'Inter 400/500/600/700 preloaded' },
     { tag: 'fonts', text: 'Playfair Display attached (swap)' },
     { tag: 'router', text: 'view transitions enabled (ClientRouter)' },
@@ -115,7 +136,6 @@ export function buildLoaderLines(bootInfo: BootInfo): DmesgLine[] {
     { tag: 'island', text: 'CommandDeck docked' },
     { tag: 'island', text: 'ScenePilot on station' },
     { tag: 'island', text: 'ScrollProgress tracking' },
-    { tag: 'island', text: 'CustomCursor calibrated' },
     { tag: 'island', text: 'ContactForm listening' },
     { tag: 'island', text: 'PongGame on standby' },
     { tag: 'theme', text: 'engine ready — light default, no OS sniff' },
@@ -125,15 +145,24 @@ export function buildLoaderLines(bootInfo: BootInfo): DmesgLine[] {
     { tag: 'scene', text: 'grid horizon locked' },
     { tag: 'deck', text: 'command palette + agent chat mounted' },
     { tag: 'deck', text: 'perch/dock glide calibrated' },
-    { tag: 'agent-core', text: 'llm transport linked (gemini-3.1-flash-lite)' },
+    { tag: 'agent-core', text: 'llm transport linked (gemini-3.5-flash-lite)' },
     { tag: 'agent-core', text: '6 tools registered' },
     { text: 'all subsystems nominal' },
     { text: 'sheohn.os: boot complete' },
   ];
-  return toLines(raw, LOADER_OFFSETS_SEC);
+  const extra = freshnessLines(freshness).length;
+  const offsets = [
+    ...LOADER_OFFSETS_SEC.slice(0, FRESHNESS_INSERT_INDEX),
+    ...FRESHNESS_OFFSETS_SEC.slice(0, extra),
+    ...LOADER_OFFSETS_SEC.slice(FRESHNESS_INSERT_INDEX),
+  ];
+  return toLines(raw, offsets);
 }
 
-export function buildDeckBootLines(bootInfo: BootInfo): DmesgLine[] {
+export function buildDeckBootLines(
+  bootInfo: BootInfo,
+  freshness: FreshnessOptions = {},
+): DmesgLine[] {
   const raw: RawLine[] = [
     { text: 'sheohn.os deck boot' },
     {
@@ -150,6 +179,7 @@ export function buildDeckBootLines(bootInfo: BootInfo): DmesgLine[] {
       text: `${bootInfo.vectorCount} vectors indexed`,
     });
   }
+  raw.push(...freshnessLines(freshness));
   raw.push({ tag: 'shell', text: 'ready' });
   return toLines(raw, DECK_OFFSETS_SEC);
 }

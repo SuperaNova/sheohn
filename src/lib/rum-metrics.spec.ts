@@ -2,9 +2,24 @@ import { describe, expect, test } from 'vitest';
 import {
   boundariesFor,
   bucketFor,
+  bucketForBoundaries,
   estimatePercentile,
   estimatePercentiles,
+  isVitalValueInRange,
 } from './rum-metrics';
+
+describe('bucketForBoundaries', () => {
+  test('finds the matching range for an arbitrary boundary set', () => {
+    const boundaries = [
+      { min: 0, max: 10, label: 'low' },
+      { min: 10, max: 20, label: 'mid' },
+      { min: 20, max: Infinity, label: 'high' },
+    ];
+    expect(bucketForBoundaries(boundaries, 5)).toBe('low');
+    expect(bucketForBoundaries(boundaries, 10)).toBe('mid');
+    expect(bucketForBoundaries(boundaries, 999)).toBe('high');
+  });
+});
 
 describe('bucketFor', () => {
   test('buckets lcp at boundary edges', () => {
@@ -77,5 +92,26 @@ describe('estimatePercentiles', () => {
     const buckets = { '0-1000': 5, '1000-2500': 5 };
     const result = estimatePercentiles(buckets, 'lcp');
     expect(result.p50).toBeCloseTo(1000);
+  });
+});
+
+describe('isVitalValueInRange', () => {
+  test('accepts values up to the per-metric maximum', () => {
+    expect(isVitalValueInRange('lcp', 0)).toBe(true);
+    expect(isVitalValueInRange('lcp', 60_000)).toBe(true);
+    expect(isVitalValueInRange('inp', 60_000)).toBe(true);
+    expect(isVitalValueInRange('cls', 10)).toBe(true);
+  });
+
+  test('rejects values above the maximum', () => {
+    expect(isVitalValueInRange('lcp', 60_001)).toBe(false);
+    expect(isVitalValueInRange('inp', 60_001)).toBe(false);
+    expect(isVitalValueInRange('cls', 10.01)).toBe(false);
+  });
+
+  test('rejects negative, NaN and non-finite values', () => {
+    expect(isVitalValueInRange('lcp', -1)).toBe(false);
+    expect(isVitalValueInRange('cls', NaN)).toBe(false);
+    expect(isVitalValueInRange('inp', Infinity)).toBe(false);
   });
 });

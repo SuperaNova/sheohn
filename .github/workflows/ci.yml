@@ -2,11 +2,51 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
+    paths:
+      - 'src/**'
+      - 'tests/**'
+      - 'scripts/**'
+      - 'public/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'tsconfig*.json'
+      - 'astro.config.*'
+      - 'svelte.config.*'
+      - 'eslint.config.*'
+      - 'knip.json'
+      - 'vitest.config.*'
+      - 'playwright*.config.ts'
+      - '.size-limit.js'
+      - '.prettierrc*'
+      - '.prettierignore'
+      - '.secretlintrc.json'
+      - '.github/workflows/ci.yml'
   pull_request:
-    branches: [main]
+    branches: [main, dev]
+    paths:
+      - 'src/**'
+      - 'tests/**'
+      - 'scripts/**'
+      - 'public/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'tsconfig*.json'
+      - 'astro.config.*'
+      - 'svelte.config.*'
+      - 'eslint.config.*'
+      - 'knip.json'
+      - 'vitest.config.*'
+      - 'playwright*.config.ts'
+      - '.size-limit.js'
+      - '.prettierrc*'
+      - '.prettierignore'
+      - '.secretlintrc.json'
+      - '.github/workflows/ci.yml'
 
-# Cancel older runs on the same branch when a new push lands.
+permissions:
+  contents: read
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -17,10 +57,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       - name: Setup Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 24
           cache: 'npm'
@@ -49,8 +89,7 @@ jobs:
       - name: Build
         run: npm run build
         env:
-          # Stub secrets so the build doesn't fail importing API routes.
-          # No external calls happen during the static build.
+          # Stubs so the build can import API routes; no external calls are made.
           GOOGLE_GENERATIVE_AI_API_KEY: stub
           UPSTASH_VECTOR_REST_URL: https://stub.upstash.io
           UPSTASH_VECTOR_REST_TOKEN: stub
@@ -63,10 +102,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       - name: Setup Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 24
           cache: 'npm'
@@ -79,7 +118,7 @@ jobs:
 
       - name: Upload coverage report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: coverage-report
           path: coverage/
@@ -92,10 +131,10 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       - name: Setup Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 24
           cache: 'npm'
