@@ -45,7 +45,7 @@ describe('noticeText', () => {
   });
   test('mode on uses default or custom message', () => {
     expect(noticeText({ ...base, mode: 'on' })).toBe(
-      'site under light maintenance · some info may be out of date',
+      'wip · much is unfinished or outdated',
     );
     expect(noticeText({ ...base, mode: 'on', message: 'back soon' })).toBe(
       'back soon',

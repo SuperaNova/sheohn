@@ -96,9 +96,7 @@ test('freshness lines appear only with reviewedOn; the warning only when stale',
   expect(stale.length).toBeLessThanOrEqual(45);
   const text = stale.map((l) => l.text).join('\n');
   expect(text).toContain('facts last reviewed 2026-11-17');
-  expect(text).toContain(
-    'WARN facts past their review window, treat as historical',
-  );
+  expect(text).toContain('WARN some content unfinished or out of date');
   const seconds = stale.map((l) => Number(l.ts.slice(1, -1).trim()));
   expect(seconds).toEqual([...seconds].sort((a, b) => a - b));
   expect(new Set(seconds).size).toBe(seconds.length);
@@ -107,7 +105,9 @@ test('freshness lines appear only with reviewedOn; the warning only when stale',
     reviewedOn: '2026-11-17',
     infoStale: true,
   });
-  expect(deck.map((l) => l.text).join('\n')).toContain('WARN facts past');
+  expect(deck.map((l) => l.text).join('\n')).toContain(
+    'WARN some content unfinished',
+  );
 });
 
 test('both builders are deterministic — two calls deep-equal', () => {

@@ -46,10 +46,7 @@ export function noticeText(input: {
   message: string;
 }): string {
   if (input.mode === 'on') {
-    return (
-      input.message ||
-      'site under light maintenance · some info may be out of date'
-    );
+    return input.message || 'wip · much is unfinished or outdated';
   }
   return `info last reviewed ${formatDate(input.reviewedOn)} · older than ${input.months} months, some of this is probably out of date`;
 }
