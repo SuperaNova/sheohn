@@ -76,6 +76,7 @@
     "@astrojs/vercel": "11.0.20",
     "@axe-core/playwright": "^4.11.3",
     "@emnapi/core": "^1.11.3",
+    "@emnapi/runtime": "^1.11.3",
     "@eslint/js": "^10.0.0",
     "@lhci/cli": "^0.15.1",
     "@playwright/test": "^1.60.0",

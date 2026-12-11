@@ -9,6 +9,7 @@
     "vite",
     "lint-staged",
     "@secretlint/secretlint-rule-preset-recommend",
-    "@emnapi/core"
+    "@emnapi/core",
+    "@emnapi/runtime"
   ]
 }
