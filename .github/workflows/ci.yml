@@ -74,6 +74,10 @@ jobs:
       - name: ESLint
         run: npm run lint
 
+      - name: Debug @astrojs/check import
+        run: |
+          node --input-type=module -e 'import {createRequire} from "module"; import {pathToFileURL} from "url"; const r=createRequire(process.cwd()+"/"); const p=r.resolve("@astrojs/check"); console.log(process.version,p); await import(pathToFileURL(p).href).then(()=>console.log("ok")).catch(e=>console.error("FAIL",e));'
+
       - name: Astro / TypeScript check
         run: npm run check
 
