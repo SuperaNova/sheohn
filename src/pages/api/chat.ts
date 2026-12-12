@@ -1,10 +1,4 @@
-import {
-  streamText,
-  tool,
-  stepCountIs,
-  convertToModelMessages,
-  type UIMessage,
-} from 'ai';
+import { streamText, tool, stepCountIs, convertToModelMessages } from 'ai';
 import { waitUntil } from '@vercel/functions';
 import { createGoogleGenerativeAI } from '@ai-sdk/google';
 import { z } from 'zod';
@@ -36,6 +30,13 @@ import {
   recordGuardrailTrip,
 } from '../../lib/agent-redis';
 import { isDeclaredBodyTooLarge } from '../../lib/body-limit';
+import {
+  hasMimeType,
+  isCrossSiteRequest,
+  rateLimitIdentity,
+  readBodyCapped,
+} from '../../lib/request-guard';
+import { toTextOnlyMessages } from '../../lib/chat-messages';
 import { createOutputGuard } from '../../lib/output-guard';
 import { collectToolNames } from '../../lib/agent-metrics';
 import {
@@ -52,8 +53,8 @@ import { withModelFallbacks } from '../../lib/model-fallback';
  * Google Gemini via the Vercel AI SDK, and streams the text and tool-calls back.
  *
  * Architecture Flow:
- * 1. Admission: kill switch, per-IP limit, global limit and daily budget (Upstash Redis).
- * 2. Validation: Strict Zod parsing of the incoming message shape to prevent abuse.
+ * 1. Validation: Strict Zod parsing of the incoming message shape, before any budget is spent.
+ * 2. Admission: kill switch, per-IP limit, global limit and daily budget (Upstash Redis).
  * 3. LLM Invocation: Sends context, user messages, and tool definitions to Gemini.
  * 4. RAG Integration: One of the tools (`query_jared_memory`) queries an Upstash Vector DB
  *    to retrieve personal facts, injecting them into the LLM context.
@@ -89,19 +90,17 @@ const google = createGoogleGenerativeAI({
     process.env.GOOGLE_GENERATIVE_AI_API_KEY,
 });
 
-// Incoming message validation. `.passthrough()` on parts keeps the tool-call
-// fields the AI SDK resends in assistant history; the message object itself is
-// strict-stripped. Roles are restricted to user/assistant so a caller can't
-// inject a forged `system` turn to override SYSTEM_PROMPT.
+// Parts stay loose so the client's resent tool history still validates; only text
+// survives toTextOnlyMessages. Roles exclude `system` so a caller can't override SYSTEM_PROMPT.
 const ChatPartSchema = z.looseObject({
-  type: z.string(),
-  text: z.string().optional(),
+  type: z.string().max(64),
+  text: z.string().max(4000).optional(),
 });
 
 const ChatMessageSchema = z.object({
-  id: z.string().optional(),
+  id: z.string().max(100).optional(),
   role: z.enum(['user', 'assistant']),
-  content: z.string().optional(),
+  content: z.string().max(4000).optional(),
   parts: z.array(ChatPartSchema).max(64).optional(),
 });
 
@@ -121,13 +120,27 @@ async function loadReviewedOn(): Promise<string> {
   return entry.data.updated;
 }
 
+function badRequest(): Response {
+  return new Response('Bad Request', { status: 400 });
+}
+
 export const POST: APIRoute = async ({ request, clientAddress }) => {
   const startedAt = Date.now();
 
-  if (
-    !(request.headers.get('content-type') ?? '').includes('application/json')
-  ) {
+  if (!hasMimeType(request.headers.get('content-type'), ['application/json'])) {
     return new Response('Unsupported Media Type', { status: 415 });
+  }
+
+  if (
+    isCrossSiteRequest(
+      {
+        origin: request.headers.get('origin'),
+        secFetchSite: request.headers.get('sec-fetch-site'),
+      },
+      import.meta.env.DEV,
+    )
+  ) {
+    return new Response('Forbidden', { status: 403 });
   }
 
   if (
@@ -139,16 +152,40 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
     return new Response('Payload Too Large', { status: 413 });
   }
 
-  // Trust only the platform-derived client address. x-forwarded-for is
-  // client-spoofable and would let a caller rotate identities to slip the
-  // rate limiter.
-  const ip = clientAddress ?? '127.0.0.1';
+  // Parsed before admission so malformed requests can't spend the shared budgets.
+  const raw = await readBodyCapped(request, MAX_BODY_BYTES);
+  if (raw === null) {
+    return new Response('Payload Too Large', { status: 413 });
+  }
+  let payload: unknown;
+  try {
+    payload = JSON.parse(raw);
+  } catch {
+    return badRequest();
+  }
+  const parsed = ChatBodySchema.safeParse(payload);
+  if (!parsed.success) return badRequest();
+
+  const uiMessages = toTextOnlyMessages(parsed.data.messages);
+  if (uiMessages.length === 0) return badRequest();
+  let messages: Awaited<ReturnType<typeof convertToModelMessages>>;
+  try {
+    messages = await convertToModelMessages(uiMessages);
+  } catch {
+    return badRequest();
+  }
+
+  // Trust only the platform-derived client address; x-forwarded-for is client-spoofable.
+  // Without one, production requests share a single bucket rather than skipping limits.
+  const ip = clientAddress || (import.meta.env.DEV ? '127.0.0.1' : 'unknown');
+  const ipIdentity = rateLimitIdentity(ip);
   const admission = await decideChatAdmission({
     readKillSwitch,
-    limitIp: () => safeLimit(ratelimit, `ratelimit_chat_${ip}`),
-    limitIpDaily: isLoopbackAddress(ip)
-      ? async () => null
-      : () => safeLimit(ipDailyRatelimit, ip),
+    limitIp: () => safeLimit(ratelimit, `ratelimit_chat_${ipIdentity}`),
+    limitIpDaily:
+      import.meta.env.DEV && isLoopbackAddress(ip)
+        ? async () => null
+        : () => safeLimit(ipDailyRatelimit, ipIdentity),
     limitGlobal: () => safeLimit(globalRatelimit, 'global'),
     limitDaily: () => safeLimit(dailyRatelimit, 'global'),
   });
@@ -177,35 +214,6 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
     );
   }
 
-  let payload: unknown;
-  try {
-    const raw = await request.text();
-    if (new TextEncoder().encode(raw).byteLength > MAX_BODY_BYTES) {
-      return new Response('Payload Too Large', { status: 413 });
-    }
-    payload = JSON.parse(raw);
-  } catch {
-    return new Response('Bad Request', { status: 400 });
-  }
-
-  const parsed = ChatBodySchema.safeParse(payload);
-  if (!parsed.success) {
-    return new Response('Bad Request', { status: 400 });
-  }
-
-  // DefaultChatTransport sends UI messages. Normalize so all have `parts`
-  // (first-turn messages may only have `content` without `parts`).
-  const rawMessages: UIMessage[] = parsed.data.messages.map((m) => {
-    if (!m.parts) {
-      return {
-        ...m,
-        parts: [{ type: 'text', text: m.content ?? '' }],
-      } as UIMessage;
-    }
-    return m as UIMessage;
-  });
-  const messages = await convertToModelMessages(rawMessages);
-
   // Pull live case-study slugs so the agent can open the right project page.
   const projectEntries = await getCollection('projects');
   const caseStudies = projectEntries
@@ -220,7 +228,10 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
     .join('\n')}`;
 
   const resumeContext = `\n\nJARED'S RESUME URL: ${personalInfo.resumeUrl}`;
-  reviewedOnPromise ??= loadReviewedOn();
+  reviewedOnPromise ??= loadReviewedOn().catch((e: unknown) => {
+    reviewedOnPromise = undefined;
+    throw e;
+  });
   const reviewedOn = await reviewedOnPromise;
   const freshnessContext = `\n\n${freshnessNote(reviewedOn, new Date(), siteNotice.staleAfterMonths)}`;
 
@@ -236,6 +247,9 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
     system: SYSTEM_PROMPT + caseStudyContext + resumeContext + freshnessContext,
     messages,
     stopWhen: stepCountIs(5),
+    // The fallback chain already retries across models; SDK retries would multiply quota use.
+    maxRetries: 0,
+    maxOutputTokens: 1024,
     providerOptions: {
       google: {
         safetySettings: [
@@ -279,7 +293,10 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
         description:
           "Open the full case-study page for one of Jared's projects. Use when the visitor wants to see, read, or dive into a specific project. Pass the exact slug from the case study list in the system prompt.",
         inputSchema: z.object({
-          slug: z.string().describe('The exact case-study slug, e.g. "animo"'),
+          slug: z
+            .string()
+            .max(60)
+            .describe('The exact case-study slug, e.g. "animo"'),
         }),
         execute: async ({ slug }) => {
           const match = caseStudies.find((c) => c.slug === slug);
@@ -332,6 +349,7 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
         inputSchema: z.object({
           focus: z
             .string()
+            .max(60)
             .describe(
               'The technology or project to focus on, e.g., "React", "AI", "PostgreSQL"',
             ),
