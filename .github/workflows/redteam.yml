@@ -1,11 +1,8 @@
 name: Monthly Red Team
 
-# Standard cron ORs day-of-month with day-of-week, so this fires every Monday
-# and the first step skips all but the first Monday of the month.
 # Not a gate: attack failures are recorded, only infra problems fail the job.
+# Schedule paused until promptfoo installs from a lockfile instead of npx.
 on:
-  schedule:
-    - cron: '0 10 * * 1'
   workflow_dispatch:
 
 permissions:
