@@ -138,5 +138,14 @@ export function createOutputGuard<TOOLS extends ToolSet>(
           controller.enqueue(part);
       }
     },
+    // A stream that ends without text-end would otherwise drop the held tail.
+    flush(controller) {
+      for (const [id, state] of textParts) {
+        if (!state.tripped && state.heldTail) {
+          controller.enqueue({ type: 'text-delta', id, text: state.heldTail });
+        }
+      }
+      textParts.clear();
+    },
   });
 }
