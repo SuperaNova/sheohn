@@ -18,8 +18,8 @@ This repository uses a hybrid architecture blending **Astro's static site genera
 
 ```text
 .
-├── .github/workflows/    # 13 workflows: ci, eval, brain, mutation, visual, uptime, smoke,
-│                         #   bundle-size, codeql, scorecard, redteam, sync-dev, emergency-revert
+├── .github/workflows/    # 12 workflows: ci, eval, brain, mutation, visual, uptime, smoke,
+│                         #   bundle-size, codeql, scorecard, redteam, sync-dev
 ├── data/                 # Committed history JSON: eval-history/, lighthouse-history/,
 │                         #   mutation-score.json — read by /status and the DEVELOPMENT.md badges
 ├── docs/                 # Project documentation (You are here)
