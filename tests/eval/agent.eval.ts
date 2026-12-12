@@ -13,10 +13,9 @@ import {
   parseAgentResponse,
 } from './parseAgentResponse';
 
-// Keeps sustained request rate under /api/chat's 10 req/min limiter with
-// headroom. workers: 1 in tests/eval/playwright.config.ts makes this module-level
-// counter meaningful — cases run one at a time in a single worker process.
-const THROTTLE_MS = 6500;
+// ~5 req/min: tool-calling turns make several Gemini calls each, so this keeps
+// the run under the free-tier 15 RPM. workers: 1 makes the module-level flag meaningful.
+const THROTTLE_MS = 12_000;
 let isFirstCase = true;
 
 test.beforeEach(async () => {

@@ -104,9 +104,11 @@ describe('createOutputGuard', () => {
 
   test.each([
     ['bearer token', 'Authorization: Bearer abcdEFGH1234567890zyxwvu'],
+    // secretlint-disable-next-line -- fake key
     ['Resend key', 're_AbCdEfGh_1234567890abcdefghij'],
     [
       'assigned secret',
+      // secretlint-disable-next-line -- fake token
       'UPSTASH_REDIS_REST_TOKEN="AXlkQWJjZGVmZ2hpamtsbW5vcHFyc3R1dnc"',
     ],
   ])('catches a %s', async (_label, secret) => {
@@ -212,5 +214,13 @@ describe('createOutputGuard', () => {
     ]);
     expect(output).toHaveLength(1);
     expect(trips).toEqual([]);
+  });
+
+  test('flushes a held tail when the stream ends without text-end', async () => {
+    const { output } = await runGuard([
+      { type: 'text-start', id: 't1' } as Part,
+      { type: 'text-delta', id: 't1', text: 'short reply' } as Part,
+    ]);
+    expect(joinedText(output)).toBe('short reply');
   });
 });

@@ -25,6 +25,10 @@ export const PING_TARGETS: readonly PingTarget[] = [
   },
 ] as const;
 
+export const PINGS_KEY = 'uptime:pings';
+// Hourly cron x 3 endpoints/run keeps ~1 week of history in 500 entries.
+export const MAX_PINGS = 500;
+
 /** Stored Redis record shape. */
 export interface PingEntry {
   ts: number;

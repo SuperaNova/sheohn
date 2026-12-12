@@ -3,6 +3,12 @@ import { z } from 'zod';
 import { Resend } from 'resend';
 import { isDeclaredBodyTooLarge } from '../../lib/body-limit';
 import { createRateLimiter, safeLimit } from '../../lib/ratelimit';
+import {
+  hasMimeType,
+  isCrossSiteRequest,
+  rateLimitIdentity,
+  readBodyCapped,
+} from '../../lib/request-guard';
 
 export const prerender = false;
 
@@ -11,12 +17,20 @@ const resend = new Resend(
 );
 
 const ratelimit = createRateLimiter('ratelimit_contact', 3, '1 h');
+// Resend's free tier sends 100 emails a day; IP rotation must not be able to use them all.
+const dailyRatelimit = createRateLimiter(
+  'ratelimit_contact_daily',
+  30,
+  '1 d',
+  'fixed',
+);
 
 const ContactSchema = z.object({
-  name: z.string().min(2, 'Name must be at least 2 characters').max(100),
+  name: z.string().trim().min(2, 'Name must be at least 2 characters').max(100),
   email: z.email('Invalid email address').max(254),
   message: z
     .string()
+    .trim()
     .min(10, 'Message must be at least 10 characters')
     .max(5000),
 });
@@ -47,10 +61,21 @@ function jsonResponse(
 }
 
 export const POST: APIRoute = async ({ request, clientAddress }) => {
-  if (
-    !(request.headers.get('content-type') ?? '').includes('application/json')
-  ) {
+  if (!hasMimeType(request.headers.get('content-type'), ['application/json'])) {
     return jsonResponse({ error: 'Unsupported Media Type' }, 415);
+  }
+
+  if (
+    isCrossSiteRequest(
+      {
+        origin: request.headers.get('origin'),
+        secFetchSite: request.headers.get('sec-fetch-site'),
+      },
+      request.url,
+      import.meta.env.DEV,
+    )
+  ) {
+    return jsonResponse({ error: 'Forbidden' }, 403);
   }
 
   if (
@@ -64,7 +89,9 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
 
   // Trust only the platform-derived client address; x-forwarded-for is
   // client-spoofable and would let a caller bypass the rate limiter.
-  const ip = clientAddress ?? '127.0.0.1';
+  const ip = rateLimitIdentity(
+    clientAddress || (import.meta.env.DEV ? '127.0.0.1' : 'unknown'),
+  );
   const limitResult = await safeLimit(ratelimit, ip);
 
   if (limitResult && !limitResult.success) {
@@ -76,18 +103,28 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
     });
   }
 
+  const raw = await readBodyCapped(request, MAX_BODY_BYTES);
+  if (raw === null) {
+    return jsonResponse({ error: 'Payload too large' }, 413);
+  }
+  let body: unknown;
   try {
-    const raw = await request.text();
-    if (new TextEncoder().encode(raw).byteLength > MAX_BODY_BYTES) {
-      return jsonResponse({ error: 'Payload too large' }, 413);
-    }
-    const body = JSON.parse(raw);
-    const result = ContactSchema.safeParse(body);
+    body = JSON.parse(raw);
+  } catch {
+    return jsonResponse({ error: 'Invalid JSON' }, 400);
+  }
+  const result = ContactSchema.safeParse(body);
+  if (!result.success) {
+    return jsonResponse({ error: result.error.issues }, 400);
+  }
 
-    if (!result.success) {
-      return jsonResponse({ error: result.error.issues }, 400);
-    }
+  // Counted only for valid submissions, so junk requests can't use up the day's sends.
+  const dailyResult = await safeLimit(dailyRatelimit, 'global');
+  if (dailyResult && !dailyResult.success) {
+    return jsonResponse({ error: 'Too many requests' }, 429);
+  }
 
+  try {
     const { name, email, message } = result.data;
     const safeName = escapeHtml(name);
     const safeEmail = escapeHtml(email);
@@ -96,7 +133,7 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
     const { error } = await resend.emails.send({
       from: 'Portfolio Contact <hello@contact.sheohn.dev>',
       to: 'jared.acebes@gmail.com',
-      subject: `New Portfolio Message from ${name.slice(0, 60)}`,
+      subject: `New Portfolio Message from ${name.replace(/[\r\n]+/g, ' ').slice(0, 60)}`,
       replyTo: email,
       html: `
         <h2>New Contact Form Submission</h2>

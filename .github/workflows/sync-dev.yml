@@ -10,7 +10,7 @@ on:
       - Weekly Eval Scoreboard
       - Weekly Mutation Score
       - Brain sync
-      - Emergency Security Revert
+      - Monthly Red Team
     types: [completed]
   workflow_dispatch:
 
@@ -23,12 +23,14 @@ concurrency:
 
 jobs:
   sync:
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    # Any completed run on main: the eval workflow commits its history before it can fail,
+    # and a run that committed nothing is a no-op below. PR dry-runs never touch main.
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.head_branch == 'main'
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: dev
           fetch-depth: 0
@@ -42,5 +44,9 @@ jobs:
             echo "dev already contains main"
             exit 0
           fi
-          git merge --no-edit origin/main
+          if ! git merge --no-edit origin/main; then
+            git merge --abort
+            echo "::error::main does not merge cleanly into dev; merge it by hand."
+            exit 1
+          fi
           git push origin HEAD:dev

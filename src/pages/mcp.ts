@@ -7,6 +7,7 @@ import { decideMcpAdmission } from '../lib/mcp-guard';
 import { createMcpServer } from '../lib/mcp-tools';
 import { isFactsCached, searchFacts } from '../lib/rag-search';
 import { recordMcpToolCall } from '../lib/agent-redis';
+import { rateLimitIdentity } from '../lib/request-guard';
 
 /**
  * Public read-only MCP server (/mcp). Stateless Streamable HTTP: a fresh server and
@@ -37,7 +38,9 @@ function jsonResponse(
 
 export const POST: APIRoute = async ({ request, clientAddress }) => {
   // Trust only the platform-derived client address; x-forwarded-for is client-spoofable.
-  const ip = clientAddress ?? '127.0.0.1';
+  const ip = rateLimitIdentity(
+    clientAddress || (import.meta.env.DEV ? '127.0.0.1' : 'unknown'),
+  );
   const admission = await decideMcpAdmission(
     {
       origin: request.headers.get('origin'),
@@ -75,6 +78,19 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
       {
         jsonrpc: '2.0',
         error: { code: -32700, message: 'Parse error' },
+        id: null,
+      },
+      400,
+    );
+  }
+
+  // The SDK accepts JSON-RPC batches of up to 100 calls, which would multiply every
+  // per-request limit; this server takes one call per request.
+  if (Array.isArray(parsedBody)) {
+    return jsonResponse(
+      {
+        jsonrpc: '2.0',
+        error: { code: -32600, message: 'Batch requests are not supported.' },
         id: null,
       },
       400,

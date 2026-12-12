@@ -21,6 +21,8 @@ on:
       - '.prettierrc*'
       - '.prettierignore'
       - '.secretlintrc.json'
+      - 'vercel.json'
+      - '.npmrc'
       - '.github/workflows/ci.yml'
   pull_request:
     branches: [main, dev]
@@ -42,6 +44,8 @@ on:
       - '.prettierrc*'
       - '.prettierignore'
       - '.secretlintrc.json'
+      - 'vercel.json'
+      - '.npmrc'
       - '.github/workflows/ci.yml'
 
 permissions:
@@ -55,9 +59,12 @@ jobs:
   static:
     name: Format / Lint / Type-check / Build
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout repository
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
@@ -100,9 +107,12 @@ jobs:
   unit:
     name: Unit tests (vitest)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout repository
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
@@ -124,14 +134,58 @@ jobs:
           path: coverage/
           retention-days: 14
 
+  e2e:
+    name: E2E (Chromium)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 24
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci --legacy-peer-deps
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      # The suite builds the site and serves it statically; /api/chat is mocked.
+      - name: Run e2e (includes the axe and CSP checks)
+        run: npx playwright test --project=chromium
+        env:
+          GOOGLE_GENERATIVE_AI_API_KEY: stub
+          UPSTASH_VECTOR_REST_URL: https://stub.upstash.io
+          UPSTASH_VECTOR_REST_TOKEN: stub
+          UPSTASH_REDIS_REST_URL: https://stub.upstash.io
+          UPSTASH_REDIS_REST_TOKEN: stub
+          RESEND_API_KEY: stub
+
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: e2e-report
+          path: playwright-report/
+          retention-days: 14
+
   lighthouse:
     name: Lighthouse audit
     runs-on: ubuntu-latest
-    if: github.event_name == 'pull_request'
+    # Slow and warn-only, so it runs once per release PR rather than on every feature PR.
+    if: github.event_name == 'pull_request' && github.base_ref == 'main'
     timeout-minutes: 10
     steps:
       - name: Checkout repository
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0

@@ -20,6 +20,8 @@ function safeHref(url: string): string | null {
   return null;
 }
 
+const TRAILING_PUNCTUATION = new Set(['.', ',', ';', ':', '!', '?', "'", '"']);
+
 export function linkify(text: string): Segment[] {
   const segments: Segment[] = [];
   const re = /\[([^\]]+)\]\(([^)\s]+)\)|((?:https?:\/\/)[^\s<>()]+)/g;
@@ -37,9 +39,11 @@ export function linkify(text: string): Segment[] {
     } else {
       const raw = m[3] ?? '';
       // Strip trailing punctuation so "see https://x.com." links without the period.
-      const trailingMatch = raw.match(/[.,;:!?'"]+$/);
-      const trailing = trailingMatch ? trailingMatch[0] : '';
-      const label = trailing ? raw.slice(0, -trailing.length) : raw;
+      // A backward scan, not a regex: /[.,;:!?'"]+$/ backtracks quadratically.
+      let end = raw.length;
+      while (end > 0 && TRAILING_PUNCTUATION.has(raw[end - 1] ?? '')) end--;
+      const trailing = raw.slice(end);
+      const label = raw.slice(0, end);
       const href = safeHref(label);
       if (href) {
         segments.push({ kind: 'link', label, href });
