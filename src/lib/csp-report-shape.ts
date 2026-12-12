@@ -7,6 +7,9 @@ export interface NormalizedViolation {
 }
 
 const UNKNOWN = 'unknown';
+// Each stored violation costs several Redis commands, so one report may write only a few.
+export const MAX_VIOLATIONS_PER_REPORT = 5;
+const MAX_BLOCKED_ORIGIN_CHARS = 200;
 
 export const ALLOWED_REPORT_HOSTS: readonly string[] = [
   'sheohn.dev',
@@ -73,7 +76,9 @@ function reduceBlockedUri(raw: string | undefined): string {
   if (BLOCKED_KEYWORDS.has(keyword)) return keyword;
   try {
     const { origin } = new URL(raw);
-    if (origin !== 'null') return origin;
+    if (origin !== 'null' && origin.length <= MAX_BLOCKED_ORIGIN_CHARS) {
+      return origin;
+    }
   } catch {
     // fall through
   }
@@ -122,16 +127,19 @@ export function normalizeCspReportBody(
   const batch = ReportingApiBatchSchema.safeParse(payload);
   if (batch.success) {
     const violations: NormalizedViolation[] = [];
+    const seen = new Set<string>();
     for (const entry of batch.data) {
+      if (violations.length >= MAX_VIOLATIONS_PER_REPORT) break;
       if (entry.type && entry.type !== 'csp-violation') continue;
       const directive = toAllowedDirective(entry.body?.effectiveDirective);
       if (!isAllowedDocumentUri(entry.url) || !directive) continue;
-      violations.push({
-        directive,
-        blockedUri: reduceBlockedUri(
-          entry.body?.blockedURL || entry.body?.blockedURI,
-        ),
-      });
+      const blockedUri = reduceBlockedUri(
+        entry.body?.blockedURL || entry.body?.blockedURI,
+      );
+      const key = `${directive} ${blockedUri}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      violations.push({ directive, blockedUri });
     }
     return violations;
   }

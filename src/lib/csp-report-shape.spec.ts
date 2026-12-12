@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import {
   ALLOWED_REPORT_HOSTS,
+  MAX_VIOLATIONS_PER_REPORT,
   normalizeCspReportBody,
 } from './csp-report-shape';
 
@@ -260,5 +261,39 @@ describe('normalizeCspReportBody — malformed input', () => {
       }),
     );
     expect(normalizeCspReportBody(oversized)).toEqual([]);
+  });
+
+  test('writes at most MAX_VIOLATIONS_PER_REPORT violations from one batch', () => {
+    const batch = Array.from({ length: 20 }, (_, i) =>
+      reportingEntry({
+        effectiveDirective: 'img-src',
+        blockedURL: `https://host${i}.example/x.png`,
+      }),
+    );
+    expect(normalizeCspReportBody(batch)).toHaveLength(
+      MAX_VIOLATIONS_PER_REPORT,
+    );
+  });
+
+  test('collapses duplicate violations within one batch', () => {
+    const entry = reportingEntry({
+      effectiveDirective: 'script-src',
+      blockedURL: 'inline',
+    });
+    expect(normalizeCspReportBody([entry, entry, entry])).toEqual([
+      { directive: 'script-src', blockedUri: 'inline' },
+    ]);
+  });
+
+  test('maps an oversized blocked origin to unknown', () => {
+    const longHost = `${'a'.repeat(60)}.${'b'.repeat(60)}.${'c'.repeat(60)}.${'d'.repeat(60)}.example`;
+    expect(
+      normalizeCspReportBody([
+        reportingEntry({
+          effectiveDirective: 'img-src',
+          blockedURL: `https://${longHost}/x.png`,
+        }),
+      ]),
+    ).toEqual([{ directive: 'img-src', blockedUri: 'unknown' }]);
   });
 });

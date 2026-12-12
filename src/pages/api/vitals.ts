@@ -2,6 +2,13 @@ import type { APIRoute } from 'astro';
 import { z } from 'zod';
 import { getCollection } from 'astro:content';
 import { createRateLimiter, safeLimit } from '../../lib/ratelimit';
+import { isDeclaredBodyTooLarge } from '../../lib/body-limit';
+import {
+  hasMimeType,
+  isCrossSiteRequest,
+  rateLimitIdentity,
+  readBodyCapped,
+} from '../../lib/request-guard';
 import { isVitalValueInRange } from '../../lib/rum-metrics';
 import {
   buildKnownRoutes,
@@ -31,13 +38,34 @@ const ratelimit = createRateLimiter('ratelimit_vitals', 120, '1 m');
 const ipRatelimit = createRateLimiter('ratelimit_vitals_ip', 60, '1 m');
 
 export const POST: APIRoute = async ({ request, clientAddress }) => {
-  if (
-    !(request.headers.get('content-type') ?? '').includes('application/json')
-  ) {
+  if (!hasMimeType(request.headers.get('content-type'), ['application/json'])) {
     return new Response('Unsupported Media Type', { status: 415 });
   }
 
-  const ip = clientAddress ?? '127.0.0.1';
+  if (
+    isCrossSiteRequest(
+      {
+        origin: request.headers.get('origin'),
+        secFetchSite: request.headers.get('sec-fetch-site'),
+      },
+      import.meta.env.DEV,
+    )
+  ) {
+    return new Response('Forbidden', { status: 403 });
+  }
+
+  if (
+    isDeclaredBodyTooLarge(
+      request.headers.get('content-length'),
+      MAX_BODY_BYTES,
+    )
+  ) {
+    return new Response('Payload Too Large', { status: 413 });
+  }
+
+  const ip = rateLimitIdentity(
+    clientAddress || (import.meta.env.DEV ? '127.0.0.1' : 'unknown'),
+  );
   const ipLimitResult = await safeLimit(ipRatelimit, `ratelimit_vitals_${ip}`);
   if (ipLimitResult && !ipLimitResult.success) {
     return new Response('Too Many Requests', { status: 429 });
@@ -48,12 +76,12 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
     return new Response('Too Many Requests', { status: 429 });
   }
 
+  const raw = await readBodyCapped(request, MAX_BODY_BYTES);
+  if (raw === null) {
+    return new Response('Payload Too Large', { status: 413 });
+  }
   let payload: unknown;
   try {
-    const raw = await request.text();
-    if (new TextEncoder().encode(raw).byteLength > MAX_BODY_BYTES) {
-      return new Response('Payload Too Large', { status: 413 });
-    }
     payload = JSON.parse(raw);
   } catch {
     return new Response('Bad Request', { status: 400 });
