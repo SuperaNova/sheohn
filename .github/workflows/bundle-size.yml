@@ -95,10 +95,6 @@ jobs:
         continue-on-error: true
         run: npx size-limit --json > ../base-size.json
 
-      - name: Enforce budgets (fails the job on over-budget)
-        working-directory: pr
-        run: npx size-limit
-
       - name: Build the PR comment body
         # Cosmetic; must not mask the enforcement result.
         continue-on-error: true
@@ -114,3 +110,8 @@ jobs:
           gh pr comment "$PR_NUMBER" \
             --repo "${{ github.repository }}" \
             --body-file comment-body.md
+
+      # Last, so an over-budget PR still gets the comment showing which chunk grew.
+      - name: Enforce budgets (fails the job on over-budget)
+        working-directory: pr
+        run: npx size-limit
