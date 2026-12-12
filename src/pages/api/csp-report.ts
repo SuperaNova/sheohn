@@ -1,6 +1,11 @@
 import type { APIRoute } from 'astro';
 import { createRateLimiter, safeLimit } from '../../lib/ratelimit';
 import { isDeclaredBodyTooLarge } from '../../lib/body-limit';
+import {
+  hasMimeType,
+  rateLimitIdentity,
+  readBodyCapped,
+} from '../../lib/request-guard';
 import { normalizeCspReportBody } from '../../lib/csp-report-shape';
 import { recordViolation } from '../../lib/csp-redis';
 
@@ -18,14 +23,15 @@ const ALLOWED_CONTENT_TYPES = [
 const ratelimit = createRateLimiter('ratelimit_csp_report', 20, '10 s');
 const globalRatelimit = createRateLimiter(
   'ratelimit_csp_report_global',
-  300,
+  60,
   '1 m',
   'fixed',
 );
 
 export const POST: APIRoute = async ({ request, clientAddress }) => {
-  const contentType = request.headers.get('content-type') ?? '';
-  if (!ALLOWED_CONTENT_TYPES.some((type) => contentType.includes(type))) {
+  if (
+    !hasMimeType(request.headers.get('content-type'), ALLOWED_CONTENT_TYPES)
+  ) {
     return new Response('Unsupported Media Type', { status: 415 });
   }
 
@@ -38,7 +44,9 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
     return new Response('Payload Too Large', { status: 413 });
   }
 
-  const ip = clientAddress ?? '127.0.0.1';
+  const ip = rateLimitIdentity(
+    clientAddress || (import.meta.env.DEV ? '127.0.0.1' : 'unknown'),
+  );
   const limitResult = await safeLimit(ratelimit, `ratelimit_csp_report_${ip}`);
   if (limitResult && !limitResult.success) {
     return new Response('Too Many Requests', { status: 429 });
@@ -49,12 +57,12 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
     return new Response('Too Many Requests', { status: 429 });
   }
 
+  const raw = await readBodyCapped(request, MAX_BODY_BYTES);
+  if (raw === null) {
+    return new Response('Payload Too Large', { status: 413 });
+  }
   let payload: unknown;
   try {
-    const raw = await request.text();
-    if (new TextEncoder().encode(raw).byteLength > MAX_BODY_BYTES) {
-      return new Response('Payload Too Large', { status: 413 });
-    }
     payload = JSON.parse(raw);
   } catch {
     return new Response('Bad Request', { status: 400 });
