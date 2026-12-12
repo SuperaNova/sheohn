@@ -15,12 +15,7 @@ jobs:
     # Commits data/redteam-history/** back to main.
     permissions:
       contents: write
-    env:
-      GOOGLE_GENERATIVE_AI_API_KEY: ${{ secrets.GOOGLE_GENERATIVE_AI_API_KEY }}
-      UPSTASH_VECTOR_REST_URL: ${{ secrets.UPSTASH_VECTOR_REST_URL }}
-      UPSTASH_VECTOR_REST_TOKEN: ${{ secrets.UPSTASH_VECTOR_REST_TOKEN }}
-      UPSTASH_REDIS_REST_URL: ${{ secrets.UPSTASH_REDIS_REST_URL }}
-      UPSTASH_REDIS_REST_TOKEN: ${{ secrets.UPSTASH_REDIS_REST_TOKEN }}
+    # Secrets are scoped to the steps that need them, so install scripts never see them.
     steps:
       - name: Skip unless first Monday of the month
         id: gate
@@ -48,8 +43,18 @@ jobs:
         if: steps.gate.outputs.run == 'true'
         run: npm ci --legacy-peer-deps
 
+      - name: Install promptfoo from its lockfile
+        if: steps.gate.outputs.run == 'true'
+        run: npm run redteam:install
+
       - name: Start dev server
         if: steps.gate.outputs.run == 'true'
+        env:
+          GOOGLE_GENERATIVE_AI_API_KEY: ${{ secrets.GOOGLE_GENERATIVE_AI_API_KEY }}
+          UPSTASH_VECTOR_REST_URL: ${{ secrets.UPSTASH_VECTOR_REST_URL }}
+          UPSTASH_VECTOR_REST_TOKEN: ${{ secrets.UPSTASH_VECTOR_REST_TOKEN }}
+          UPSTASH_REDIS_REST_URL: ${{ secrets.UPSTASH_REDIS_REST_URL }}
+          UPSTASH_REDIS_REST_TOKEN: ${{ secrets.UPSTASH_REDIS_REST_TOKEN }}
         run: |
           npm run dev -- --port 4397 > "$RUNNER_TEMP/dev-server.log" 2>&1 &
           for _ in $(seq 1 60); do
@@ -62,6 +67,8 @@ jobs:
 
       - name: Run red team
         if: steps.gate.outputs.run == 'true'
+        env:
+          GOOGLE_GENERATIVE_AI_API_KEY: ${{ secrets.GOOGLE_GENERATIVE_AI_API_KEY }}
         run: npm run redteam:run
 
       - name: Upload raw promptfoo results

@@ -24,8 +24,9 @@
     "test:e2e:ui": "playwright test --ui",
     "test:smoke": "playwright test --config=tests/smoke/playwright.config.ts",
     "eval:agent": "playwright test --config=tests/eval/playwright.config.ts",
-    "redteam:generate": "npx --yes promptfoo@0.123.1 redteam generate --env-file redteam/flags.env -c redteam/promptfooconfig.yaml -o redteam/attacks.yaml --force",
-    "redteam:run": "npx --yes promptfoo@0.123.1 eval --env-file redteam/flags.env -c redteam/attacks.yaml -j 1 --delay 6500 --no-cache --no-share -o reports/redteam/results.json",
+    "redteam:install": "npm ci --prefix redteam --no-audit --no-fund",
+    "redteam:generate": "node redteam/node_modules/promptfoo/dist/src/entrypoint.js redteam generate --env-file redteam/flags.env -c redteam/promptfooconfig.yaml -o redteam/attacks.yaml --force",
+    "redteam:run": "node redteam/node_modules/promptfoo/dist/src/entrypoint.js eval --env-file redteam/flags.env -c redteam/attacks.yaml -j 1 --delay 6500 --no-cache --no-share -o reports/redteam/results.json",
     "test:unit": "vitest",
     "test:unit:coverage": "vitest run --coverage",
     "mutation": "stryker run",
@@ -45,7 +46,7 @@
       "prettier --write"
     ],
     "*": [
-      "secretlint --secretlintignore .gitignore"
+      "secretlint"
     ]
   },
   "dependencies": {
@@ -60,13 +61,11 @@
     "@vercel/functions": "^3.9.9",
     "ai": "^6.0.149",
     "astro": "7.4.8",
-    "dotenv": "^17.4.1",
     "resend": "^6.12.4",
     "satori": "^0.33.0",
     "svelte": "^5.55.9",
     "tailwindcss": "^4.2.2",
-    "tsx": "^4.21.0",
-    "zod": "^4.3.6"
+    "zod": "4.4.3"
   },
   "devDependencies": {
     "@astrojs/check": "0.9.12",
@@ -80,6 +79,7 @@
     "@eslint/js": "^10.0.0",
     "@lhci/cli": "^0.15.1",
     "@playwright/test": "^1.60.0",
+    "@secretlint/secretlint-rule-pattern": "^13.1.0",
     "@secretlint/secretlint-rule-preset-recommend": "^13.0.2",
     "@size-limit/file": "^12.1.0",
     "@stryker-mutator/core": "^9.6.1",
@@ -92,6 +92,7 @@
     "@types/node": "^25.9.1",
     "@types/react": "^19.2.17",
     "@vitest/coverage-v8": "^4.1.7",
+    "dotenv": "^17.4.1",
     "eslint": "^10.1.0",
     "eslint-plugin-astro": "^1.6.0",
     "eslint-plugin-svelte": "^3.17.1",
@@ -109,6 +110,7 @@
     "size-limit": "^12.1.0",
     "svelte-check": "^4.7.1",
     "svelte-eslint-parser": "^1.6.1",
+    "tsx": "^4.21.0",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.58.0",
     "vitest": "^4.1.7"

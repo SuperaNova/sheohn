@@ -104,9 +104,11 @@ describe('createOutputGuard', () => {
 
   test.each([
     ['bearer token', 'Authorization: Bearer abcdEFGH1234567890zyxwvu'],
+    // secretlint-disable-next-line -- fake key
     ['Resend key', 're_AbCdEfGh_1234567890abcdefghij'],
     [
       'assigned secret',
+      // secretlint-disable-next-line -- fake token
       'UPSTASH_REDIS_REST_TOKEN="AXlkQWJjZGVmZ2hpamtsbW5vcHFyc3R1dnc"',
     ],
   ])('catches a %s', async (_label, secret) => {
