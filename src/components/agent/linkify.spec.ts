@@ -61,3 +61,10 @@ test('mailto: works in markdown form', () => {
     { kind: 'link', label: 'email me', href: 'mailto:hello@sheohn.dev' },
   ]);
 });
+
+test('a long run of dots after a URL stays linear', () => {
+  const text = `https://x.com/${'.'.repeat(50_000)}x`;
+  const started = performance.now();
+  linkify(text);
+  expect(performance.now() - started).toBeLessThan(200);
+});

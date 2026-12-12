@@ -159,7 +159,6 @@ describe('decideMcpAdmission', () => {
       status: 429,
       retryAfterSeconds: 13,
     });
-    expect(c.readKillSwitch).not.toHaveBeenCalled();
   });
 
   test('fails open when the limiter is unavailable', async () => {
@@ -174,6 +173,17 @@ describe('decideMcpAdmission', () => {
       reason: 'offline',
       status: 503,
     });
+    expect(c.limitIp).not.toHaveBeenCalled();
+  });
+
+  test('rejects text/plain that mentions json', async () => {
+    const c = checks();
+    expect(
+      await decideMcpAdmission(
+        { ...goodRequest, contentType: 'text/plain; x=application/json' },
+        c,
+      ),
+    ).toMatchObject({ admit: false, status: 415 });
   });
 
   test('a falsy kill switch value admits', async () => {
