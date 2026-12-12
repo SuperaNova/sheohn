@@ -11,6 +11,12 @@ import { buildKnownRoutes, STATIC_ROUTES } from '../lib/rum-routes';
 import { getRouteStats, type RouteStats } from '../lib/rum-redis';
 import { getAgentStats, getMcpToolCounts } from '../lib/agent-redis';
 
+// Served from the edge for a minute: each render costs hundreds of Redis commands.
+Astro.response.headers.set(
+  'Cache-Control',
+  'public, s-maxage=60, stale-while-revalidate=300',
+);
+
 let knownRoutes: string[] = [...STATIC_ROUTES];
 try {
   const projects = await getCollection('projects');

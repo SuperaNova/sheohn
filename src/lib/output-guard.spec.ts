@@ -213,4 +213,12 @@ describe('createOutputGuard', () => {
     expect(output).toHaveLength(1);
     expect(trips).toEqual([]);
   });
+
+  test('flushes a held tail when the stream ends without text-end', async () => {
+    const { output } = await runGuard([
+      { type: 'text-start', id: 't1' } as Part,
+      { type: 'text-delta', id: 't1', text: 'short reply' } as Part,
+    ]);
+    expect(joinedText(output)).toBe('short reply');
+  });
 });

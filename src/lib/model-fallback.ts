@@ -22,7 +22,6 @@ interface OpenedStream {
   result: LanguageModelV3StreamResult;
   reader: ReadableStreamDefaultReader<LanguageModelV3StreamPart>;
   buffered: LanguageModelV3StreamPart[];
-  ended: boolean;
 }
 
 class FirstChunkTimeoutError extends Error {
@@ -32,13 +31,20 @@ class FirstChunkTimeoutError extends Error {
   }
 }
 
+class EmptyStreamError extends Error {
+  constructor() {
+    super('stream ended before any content');
+    this.name = 'EmptyStreamError';
+  }
+}
+
 // stream-start and response-metadata arrive on headers, before any content.
 const PRELUDE_PART_TYPES = new Set<string>([
   'stream-start',
   'response-metadata',
 ]);
 
-// Resolves once the first content chunk (or stream end) is read; aborts the request if it never comes.
+// Resolves once the first content chunk is read; a stream that ends first counts as a failure.
 async function openStream(
   model: LanguageModelV3,
   options: LanguageModelV3CallOptions,
@@ -55,14 +61,14 @@ async function openStream(
     const buffered: LanguageModelV3StreamPart[] = [];
     for (;;) {
       const next = await reader.read();
-      if (next.done) return { result, reader, buffered, ended: true };
+      if (next.done) throw new EmptyStreamError();
       if (next.value.type === 'error') {
         void reader.cancel().catch(() => {});
         throw next.value.error;
       }
       buffered.push(next.value);
       if (!PRELUDE_PART_TYPES.has(next.value.type)) {
-        return { result, reader, buffered, ended: false };
+        return { result, reader, buffered };
       }
     }
   })();
@@ -93,13 +99,11 @@ function replayStream({
   result,
   reader,
   buffered,
-  ended,
 }: OpenedStream): LanguageModelV3StreamResult {
   const stream = new ReadableStream<LanguageModelV3StreamPart>({
     async pull(controller) {
       const part = buffered.shift();
       if (part) return controller.enqueue(part);
-      if (ended) return controller.close();
       const next = await reader.read();
       if (next.done) controller.close();
       else controller.enqueue(next.value);

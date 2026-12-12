@@ -22,6 +22,12 @@ import type { LighthouseHistoryIndex } from '../lib/lighthouse-history';
 import evalHistoryRaw from '../../data/eval-history/index.json' with { type: 'json' };
 import lighthouseHistoryRaw from '../../data/lighthouse-history/index.json' with { type: 'json' };
 
+// Served from the edge for a minute so repeat hits don't each re-read Redis.
+Astro.response.headers.set(
+  'Cache-Control',
+  'public, s-maxage=60, stale-while-revalidate=300',
+);
+
 const evalHistory = evalHistoryRaw as EvalHistoryIndex;
 const lighthouseHistory = lighthouseHistoryRaw as LighthouseHistoryIndex;
 

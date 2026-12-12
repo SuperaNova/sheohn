@@ -194,10 +194,10 @@ describe('withModelFallbacks', () => {
     expect(fallback.doStream).not.toHaveBeenCalled();
   });
 
-  test('treats a stream that ends before any content as success', async () => {
-    const parts = [{ type: 'stream-start', warnings: [] }] as Part[];
+  test('falls back when the stream ends before any content', async () => {
+    const onFallback = vi.fn();
     const primary = mockModel('primary', async () => ({
-      stream: streamOf(parts),
+      stream: streamOf([{ type: 'stream-start', warnings: [] }] as Part[]),
     }));
     const fallback = mockModel('fallback', async () => ({
       stream: streamOf([textPart('x')]),
@@ -205,11 +205,12 @@ describe('withModelFallbacks', () => {
 
     const model = withModelFallbacks([primary, fallback], {
       firstChunkTimeoutMs: 8000,
+      onFallback,
     });
     const { stream } = await model.doStream(callOptions());
 
-    expect(await collect(stream)).toEqual(parts);
-    expect(fallback.doStream).not.toHaveBeenCalled();
+    expect(await collect(stream)).toEqual([textPart('x')]);
+    expect(onFallback).toHaveBeenCalledWith('fallback');
   });
 
   test('does not time out once the first chunk has arrived', async () => {

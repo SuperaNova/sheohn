@@ -28,7 +28,8 @@ export function createRateLimiter(
       algorithm === 'fixed'
         ? Ratelimit.fixedWindow(tokens, window)
         : Ratelimit.slidingWindow(tokens, window),
-    analytics: true,
+    // Nothing reads Upstash's analytics events, and each limit call would write them.
+    analytics: false,
     prefix,
   });
 }
