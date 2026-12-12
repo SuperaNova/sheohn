@@ -137,6 +137,7 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
         origin: request.headers.get('origin'),
         secFetchSite: request.headers.get('sec-fetch-site'),
       },
+      request.url,
       import.meta.env.DEV,
     )
   ) {
