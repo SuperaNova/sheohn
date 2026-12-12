@@ -171,7 +171,7 @@ src/
 ├── pages/ Routes; api/* are SSR endpoints; colophon.astro, status.astro, stats.astro are observability pages; now.astro renders src/content/now/index.md, edited by hand (bump `updated` in its frontmatter when you edit it)
 └── styles/global.css Tailwind v4 entry + design tokens
 scripts/ ~14 scripts — see the Scripts table below; notably update-brain.ts (RAG sync),
-         transform-eval-results.ts, heal-prompt.ts, ping-uptime.ts, mutation-summary.ts
+         transform-eval-results.ts, ping-uptime.ts, mutation-summary.ts
 data/ Committed history JSON (eval-history/, lighthouse-history/, mutation-score.json)
 tests/ e2e/, eval/, visual/ — separate Playwright configs, see docs/TESTING.md
 ```

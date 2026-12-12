@@ -60,6 +60,23 @@
     },
 
     {
+      "description": "Dev tooling that runs with CI secrets or ships to visitors: manual merge",
+      "matchPackageNames": [
+        "pagefind",
+        "@playwright/test",
+        "playwright",
+        "@stryker-mutator/**",
+        "secretlint",
+        "@secretlint/**",
+        "husky",
+        "lint-staged",
+        "@emnapi/**",
+        "@lhci/cli"
+      ],
+      "automerge": false
+    },
+
+    {
       "description": "Runtime dependencies: remaining non-major, manual merge",
       "matchDepTypes": ["dependencies"],
       "matchUpdateTypes": ["minor", "patch", "pin", "digest"],
@@ -130,7 +147,7 @@
 
   "vulnerabilityAlerts": {
     "enabled": true,
-    "automerge": true,
+    "automerge": false,
     "minimumReleaseAge": "0 days",
     "labels": ["dependencies", "security"]
   },
