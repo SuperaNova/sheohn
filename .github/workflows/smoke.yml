@@ -28,6 +28,7 @@ jobs:
         with:
           ref: ${{ github.event.deployment.sha || github.sha }}
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Verify the deployed commit is on a branch of this repository
         env:
@@ -51,6 +52,11 @@ jobs:
         run: |
           if [ -z "$TARGET_URL" ]; then
             echo "::error::No deployment URL to test."
+            exit 1
+          fi
+          # The bypass secret is sent to this URL, so only this project's hosts qualify.
+          if ! printf '%s' "$TARGET_URL" | grep -Eq '^https://((www\.)?sheohn\.dev|sheohn(-[a-z0-9-]+)?\.vercel\.app)(/|$)'; then
+            echo "::error::$TARGET_URL is not a sheohn deployment; refusing to send the bypass secret."
             exit 1
           fi
           if [ -z "$BYPASS_SECRET" ]; then
