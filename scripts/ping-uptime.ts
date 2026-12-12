@@ -1,20 +1,20 @@
-// CLI wrapper over src/lib/uptime-ping.ts and uptime-redis.ts: pings each PING_TARGET on a live
-// host and records latency/status to Upstash Redis.
-// Usage: npx tsx scripts/ping-uptime.ts
-//   - Host defaults to https://sheohn.dev; override with $UPTIME_TARGET_BASE_URL.
-//   - Reads UPSTASH_REDIS_REST_URL / UPSTASH_REDIS_REST_TOKEN from process.env.
-import 'dotenv/config';
+// Pings each PING_TARGET on the live site and records latency/status to Upstash Redis.
+// Dependency-free so CI can run it without npm ci: node scripts/ping-uptime.ts
+// (locally: node --env-file=.env scripts/ping-uptime.ts). Exits 1 if any endpoint is unhealthy.
 import {
   buildPingEntry,
+  isHealthyPing,
+  MAX_PINGS,
   PING_TARGETS,
+  PINGS_KEY,
+  type PingEntry,
   type PingTarget,
-} from '../src/lib/uptime-ping';
-import { recordPing } from '../src/lib/uptime-redis';
+} from '../src/lib/uptime-ping.ts';
 
-const BASE_URL = process.env.UPTIME_TARGET_BASE_URL ?? 'https://sheohn.dev';
+const BASE_URL = process.env.UPTIME_TARGET_BASE_URL ?? 'https://www.sheohn.dev';
 const REQUEST_TIMEOUT_MS = 10_000;
 
-async function pingOne(target: PingTarget): Promise<void> {
+async function pingOne(target: PingTarget): Promise<PingEntry> {
   const url = new URL(target.path, BASE_URL).toString();
   const startedAtMs = Date.now();
   let status: number;
@@ -31,18 +31,55 @@ async function pingOne(target: PingTarget): Promise<void> {
     status = 0;
   }
 
-  const finishedAtMs = Date.now();
-  const entry = buildPingEntry(target, { status, startedAtMs, finishedAtMs });
-  await recordPing(entry);
+  return buildPingEntry(target, {
+    status,
+    startedAtMs,
+    finishedAtMs: Date.now(),
+  });
+}
 
-  console.log(
-    `[ping-uptime] ${target.endpoint} -> ${entry.status} in ${entry.ms}ms (expected ${target.expectedStatus})`,
-  );
+// Same storage as @upstash/redis's lpush of an object: a JSON string per list item.
+async function recordPings(entries: PingEntry[]): Promise<void> {
+  const url = process.env.UPSTASH_REDIS_REST_URL;
+  const token = process.env.UPSTASH_REDIS_REST_TOKEN;
+  if (!url || !token) throw new Error('UPSTASH_REDIS_REST_URL/TOKEN not set');
+
+  const commands = [
+    ...entries.map((entry) => ['LPUSH', PINGS_KEY, JSON.stringify(entry)]),
+    ['LTRIM', PINGS_KEY, '0', String(MAX_PINGS - 1)],
+  ];
+  const response = await fetch(`${url}/pipeline`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(commands),
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+  });
+  if (!response.ok) {
+    throw new Error(`Upstash pipeline failed: ${response.status}`);
+  }
 }
 
 async function main(): Promise<void> {
+  const entries: PingEntry[] = [];
   for (const target of PING_TARGETS) {
-    await pingOne(target);
+    const entry = await pingOne(target);
+    entries.push(entry);
+    console.log(
+      `[ping-uptime] ${target.endpoint} -> ${entry.status} in ${entry.ms}ms (expected ${target.expectedStatus})`,
+    );
+  }
+
+  await recordPings(entries);
+
+  const unhealthy = entries.filter((entry) => !isHealthyPing(entry));
+  if (unhealthy.length > 0) {
+    console.error(
+      `[ping-uptime] unhealthy: ${unhealthy.map((e) => `${e.endpoint}=${e.status}`).join(', ')}`,
+    );
+    process.exit(1);
   }
 }
 
