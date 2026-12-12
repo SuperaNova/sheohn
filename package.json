@@ -46,7 +46,7 @@
       "prettier --write"
     ],
     "*": [
-      "secretlint --secretlintignore .gitignore"
+      "secretlint"
     ]
   },
   "dependencies": {
