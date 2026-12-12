@@ -24,13 +24,19 @@ export function hasMimeType(
 }
 
 // Browser-only endpoints: refuse anything a browser marks as cross-site. Non-browser
-// clients send neither header and pass; the rate limits cover them.
+// clients send neither header and pass; the rate limits cover them. The deployment's own
+// origin always counts, so preview URLs work.
 export function isCrossSiteRequest(
   headers: { origin: string | null; secFetchSite: string | null },
+  requestUrl: string,
   isDev: boolean,
 ): boolean {
   if (headers.secFetchSite === 'cross-site') return true;
-  return headers.origin !== null && !isSiteOrigin(headers.origin, isDev);
+  if (headers.origin === null) return false;
+  return (
+    headers.origin !== new URL(requestUrl).origin &&
+    !isSiteOrigin(headers.origin, isDev)
+  );
 }
 
 function expandIpv6(ip: string): string[] | null {

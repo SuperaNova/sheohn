@@ -42,10 +42,12 @@ describe('isSiteOrigin', () => {
   });
 });
 
+const SITE_URL = 'https://www.sheohn.dev/api/chat';
+
 describe('isCrossSiteRequest', () => {
   test('passes requests with neither header', () => {
     expect(
-      isCrossSiteRequest({ origin: null, secFetchSite: null }, false),
+      isCrossSiteRequest({ origin: null, secFetchSite: null }, SITE_URL, false),
     ).toBe(false);
   });
 
@@ -53,6 +55,7 @@ describe('isCrossSiteRequest', () => {
     expect(
       isCrossSiteRequest(
         { origin: 'https://www.sheohn.dev', secFetchSite: 'same-origin' },
+        SITE_URL,
         false,
       ),
     ).toBe(false);
@@ -62,6 +65,30 @@ describe('isCrossSiteRequest', () => {
     expect(
       isCrossSiteRequest(
         { origin: 'https://evil.example', secFetchSite: null },
+        SITE_URL,
+        false,
+      ),
+    ).toBe(true);
+  });
+
+  test('passes a same-origin request on a preview deployment', () => {
+    expect(
+      isCrossSiteRequest(
+        {
+          origin: 'https://sheohn-abc123-team.vercel.app',
+          secFetchSite: 'same-origin',
+        },
+        'https://sheohn-abc123-team.vercel.app/api/vitals',
+        false,
+      ),
+    ).toBe(false);
+  });
+
+  test("rejects another preview's origin", () => {
+    expect(
+      isCrossSiteRequest(
+        { origin: 'https://evil.vercel.app', secFetchSite: null },
+        'https://sheohn-abc123-team.vercel.app/api/vitals',
         false,
       ),
     ).toBe(true);
@@ -69,7 +96,11 @@ describe('isCrossSiteRequest', () => {
 
   test('rejects cross-site fetch metadata even without an origin', () => {
     expect(
-      isCrossSiteRequest({ origin: null, secFetchSite: 'cross-site' }, false),
+      isCrossSiteRequest(
+        { origin: null, secFetchSite: 'cross-site' },
+        SITE_URL,
+        false,
+      ),
     ).toBe(true);
   });
 });
