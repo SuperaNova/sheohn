@@ -1,0 +1,8 @@
+{
+  "name": "sheohn-redteam",
+  "private": true,
+  "description": "promptfoo, installed from a lockfile instead of npx",
+  "dependencies": {
+    "promptfoo": "0.123.1"
+  }
+}
