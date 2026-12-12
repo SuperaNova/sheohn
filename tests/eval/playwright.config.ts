@@ -16,6 +16,8 @@ export default defineConfig({
   // or ".test." in the filename — agent.eval.ts doesn't match, so tests
   // would silently be discovered as "0 tests" without this override.
   testMatch: '**/*.eval.ts',
+  // The throttle sleeps inside the test timeout, and /api/chat itself allows 25s.
+  timeout: 60_000,
   fullyParallel: false,
   forbidOnly: !!process.env.CI,
   retries: 1,
