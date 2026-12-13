@@ -28,7 +28,7 @@
           >{caption}</span
         >
         <span
-          class="font-mono text-[11px] tracking-wide text-[var(--color-on-surface-muted)]/70"
+          class="font-mono text-[11px] tracking-wide text-[var(--color-on-surface-muted)]"
           >{fileName}</span
         >
         <button
@@ -86,7 +86,7 @@
       Open document ↗
     </a>
     <span
-      class="font-mono text-[11px] tracking-wide text-[var(--color-on-surface-muted)]/70"
+      class="font-mono text-[11px] tracking-wide text-[var(--color-on-surface-muted)]"
       >opens {fileName} in a new tab</span
     >
   </div>

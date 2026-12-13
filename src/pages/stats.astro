@@ -69,11 +69,11 @@ function fmtCls(n: number): string {
       class="content-wrap relative z-10 flex scroll-mt-24 flex-col bg-transparent pb-12"
     >
       <span class="readout">Field Performance</span>
-      <h2
+      <h1
         class="font-display mt-4 text-4xl text-[var(--color-on-surface)] sm:text-5xl"
       >
         Stats
-      </h2>
+      </h1>
       <p
         class="mt-6 max-w-2xl text-lg leading-[1.6] text-[var(--color-on-surface)]"
       >
@@ -124,7 +124,7 @@ function fmtCls(n: number): string {
                     <p class="font-mono text-[11px] tracking-wide text-[var(--color-console-text-dim)] uppercase">
                       LCP
                     </p>
-                    <p class="mt-1 font-mono text-xs text-[var(--color-on-surface-muted)]">
+                    <p class="mt-1 font-mono text-xs text-[var(--color-console-text-dim)]">
                       p50 {fmtMs(stats.percentiles.lcp.p50)} · p75{' '}
                       {fmtMs(stats.percentiles.lcp.p75)} · p95{' '}
                       {fmtMs(stats.percentiles.lcp.p95)}
@@ -134,7 +134,7 @@ function fmtCls(n: number): string {
                     <p class="font-mono text-[11px] tracking-wide text-[var(--color-console-text-dim)] uppercase">
                       CLS
                     </p>
-                    <p class="mt-1 font-mono text-xs text-[var(--color-on-surface-muted)]">
+                    <p class="mt-1 font-mono text-xs text-[var(--color-console-text-dim)]">
                       p50 {fmtCls(stats.percentiles.cls.p50)} · p75{' '}
                       {fmtCls(stats.percentiles.cls.p75)} · p95{' '}
                       {fmtCls(stats.percentiles.cls.p95)}
@@ -144,7 +144,7 @@ function fmtCls(n: number): string {
                     <p class="font-mono text-[11px] tracking-wide text-[var(--color-console-text-dim)] uppercase">
                       INP
                     </p>
-                    <p class="mt-1 font-mono text-xs text-[var(--color-on-surface-muted)]">
+                    <p class="mt-1 font-mono text-xs text-[var(--color-console-text-dim)]">
                       p50 {fmtMs(stats.percentiles.inp.p50)} · p75{' '}
                       {fmtMs(stats.percentiles.inp.p75)} · p95{' '}
                       {fmtMs(stats.percentiles.inp.p95)}
@@ -194,7 +194,7 @@ function fmtCls(n: number): string {
                   <p class="font-mono text-[11px] tracking-wide text-[var(--color-console-text-dim)] uppercase">
                     Requests
                   </p>
-                  <p class="mt-1 font-mono text-xs text-[var(--color-on-surface-muted)]">
+                  <p class="mt-1 font-mono text-xs text-[var(--color-console-text-dim)]">
                     {agentStats.requests.total} total ·{' '}
                     {agentStats.requests.rejected} rejected ·{' '}
                     {fmtPercent(agentStats.requests.rejectionRate)}
@@ -210,7 +210,7 @@ function fmtCls(n: number): string {
                   <p class="font-mono text-[11px] tracking-wide text-[var(--color-console-text-dim)] uppercase">
                     Latency
                   </p>
-                  <p class="mt-1 font-mono text-xs text-[var(--color-on-surface-muted)]">
+                  <p class="mt-1 font-mono text-xs text-[var(--color-console-text-dim)]">
                     p50 {fmtMs(agentStats.latency.p50)} · p95{' '}
                     {fmtMs(agentStats.latency.p95)}
                     {agentStats.modelFallbacks.length > 0 &&
@@ -223,7 +223,7 @@ function fmtCls(n: number): string {
                   <p class="font-mono text-[11px] tracking-wide text-[var(--color-console-text-dim)] uppercase">
                     RAG Cache
                   </p>
-                  <p class="mt-1 font-mono text-xs text-[var(--color-on-surface-muted)]">
+                  <p class="mt-1 font-mono text-xs text-[var(--color-console-text-dim)]">
                     {agentStats.cache.hits + agentStats.cache.misses === 0
                       ? '—'
                       : `${fmtPercent(agentStats.cache.hitRate)} hit · ${agentStats.cache.hits}/${agentStats.cache.hits + agentStats.cache.misses}`}
@@ -233,7 +233,7 @@ function fmtCls(n: number): string {
                   <p class="font-mono text-[11px] tracking-wide text-[var(--color-console-text-dim)] uppercase">
                     Guardrail
                   </p>
-                  <p class="mt-1 font-mono text-xs text-[var(--color-on-surface-muted)]">
+                  <p class="mt-1 font-mono text-xs text-[var(--color-console-text-dim)]">
                     {agentStats.guardrail.safety +
                       agentStats.guardrail.outputFilter ===
                     0
@@ -246,7 +246,7 @@ function fmtCls(n: number): string {
                 <p class="font-mono text-[11px] tracking-wide text-[var(--color-console-text-dim)] uppercase">
                   Tool Calls
                 </p>
-                <p class="mt-1 font-mono text-xs text-[var(--color-on-surface-muted)]">
+                <p class="mt-1 font-mono text-xs text-[var(--color-console-text-dim)]">
                   {agentStats.toolCalls
                     .map((tool) => `${tool.name} ${tool.count}`)
                     .join(' · ')}
@@ -262,7 +262,7 @@ function fmtCls(n: number): string {
             MCP Tool Calls
           </p>
           <p
-            class="mt-1 font-mono text-xs text-[var(--color-on-surface-muted)]"
+            class="mt-1 font-mono text-xs text-[var(--color-console-text-dim)]"
           >
             {
               mcpToolCounts.length === 0
