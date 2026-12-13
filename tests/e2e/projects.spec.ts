@@ -82,3 +82,23 @@ test.describe('PDF embed on demand', () => {
     expect(pdfRequests).toHaveLength(0);
   });
 });
+
+test.describe('Lightbox keyboard', () => {
+  test('a case-study image opens with Enter and returns focus on Escape', async ({
+    page,
+  }) => {
+    await page.goto('/projects/animo');
+    const image = page.locator('article img').first();
+    await expect(image).toHaveAttribute('tabindex', '0');
+    await expect(image).toHaveAttribute('role', 'button');
+
+    await image.focus();
+    await page.keyboard.press('Enter');
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(image).toBeFocused();
+  });
+});
