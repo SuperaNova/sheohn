@@ -66,20 +66,19 @@ export interface RagQueryResult {
 }
 
 /**
- * Minimum Upstash cosine-similarity score for a retrieved chunk to be
- * trusted as grounding for an answer. Tunable — 0.75 is a starting value
- * picked to sit above "loosely related" noise while staying permissive
- * enough for paraphrased personal-fact chunks. Raise it if footnotes start
- * citing off-topic chunks; lower it if genuinely relevant facts get dropped
- * (see the "leadership facts" case in tests/eval/cases.ts, which documents a
- * chunk that should score above this bar but wasn't confirmed with live
- * credentials at the time this constant was chosen).
+ * Minimum cosine score for a hit to ground an answer. Calibrated with taskType embeddings:
+ * labelled questions scored their expected fact at >= 0.787, general off-topic ones peaked at 0.775.
  */
-export const RAG_MIN_SCORE = 0.75;
+export const RAG_MIN_SCORE = 0.78;
 
 export const RAG_EMBEDDING_MODEL = 'gemini-embedding-001';
 export const RAG_EMBEDDING_DIMENSIONS = 1536;
 export const RAG_TOP_K = 6;
+// Asymmetric embeddings: facts and visitor questions are embedded for their side of retrieval.
+export const RAG_DOCUMENT_TASK = 'RETRIEVAL_DOCUMENT';
+export const RAG_QUERY_TASK = 'RETRIEVAL_QUERY';
+// Stored in the brain manifest; changing any part of it re-embeds every fact on the next sync.
+export const RAG_DOCUMENT_EMBEDDING = `${RAG_EMBEDDING_MODEL}/${RAG_EMBEDDING_DIMENSIONS}/${RAG_DOCUMENT_TASK}`;
 
 /**
  * Human-readable replay of a stored `RagQueryResult`, shared by both
