@@ -431,6 +431,7 @@
   }
 
   function onCommandModeKeydown(e: KeyboardEvent) {
+    if (!filteredCommands.length) return;
     if (e.key === 'ArrowDown') {
       e.preventDefault();
       selectedIndex = (selectedIndex + 1) % filteredCommands.length;
@@ -461,7 +462,7 @@
     }
   }
 
-  // Shell Tab-completion and history recall; starter-chip nav owns ArrowUp/Down while input is empty.
+  // Shell Tab-completion and history recall.
   function onShellKeydown(e: KeyboardEvent) {
     if (e.key === 'Tab') {
       e.preventDefault();
@@ -511,7 +512,10 @@
       onCommandModeKeydown(e);
       return;
     }
-    if (inputValue.trim() === '') {
+    // An empty prompt recalls history on ArrowUp, unless the user is already moving through chips.
+    const recallHistory =
+      e.key === 'ArrowUp' && starterIndex < 0 && shellHistory.length > 0;
+    if (inputValue.trim() === '' && !recallHistory) {
       onStarterKeydown(e);
       return;
     }
@@ -720,6 +724,10 @@
       onfocus={() => {
         if (!window.matchMedia('(pointer: coarse)').matches) open();
         preloadChat();
+      }}
+      oninput={() => {
+        // Touch skips open-on-focus (keyboard plus panel is too cramped), but commands need the list.
+        if (commandMode && !expanded) open();
       }}
       onkeydown={onInputKeydown}
       role={commandMode ? 'combobox' : undefined}
