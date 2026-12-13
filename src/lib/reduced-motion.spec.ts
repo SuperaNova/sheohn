@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { fade, fly, scale, slide } from './motion';
+import { fade, fly, scale, slide } from './reduced-motion';
 
 function mockReducedMotion(reduce: boolean) {
   vi.stubGlobal(

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Spring } from 'svelte/motion';
-  import { prefersReducedMotion } from '../../lib/motion';
+  import { prefersReducedMotion } from '../../lib/reduced-motion';
   import { scrollState } from '../../store';
 
   let scrollY = $state(0);
