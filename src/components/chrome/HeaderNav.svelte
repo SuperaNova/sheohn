@@ -94,7 +94,10 @@
       sheohn<span class="text-[var(--color-tertiary)]">.dev</span>
     </a>
 
-    <nav class="hidden items-center gap-6 font-mono text-[13px] md:flex">
+    <nav
+      aria-label="Primary"
+      class="hidden items-center gap-6 font-mono text-[13px] md:flex"
+    >
       {#each navItems as section (section.id)}
         {@render navLink(section, 'tracking-wide transition')}
       {/each}
@@ -153,6 +156,7 @@
 
   {#if isMenuOpen}
     <nav
+      aria-label="Mobile"
       transition:slide={{ duration: 250 }}
       class="border-b-2 border-[var(--color-on-surface-muted)] bg-[var(--color-surface)]/95 font-mono backdrop-blur-md md:hidden"
     >
