@@ -1,59 +1,78 @@
 [
   {
-    "id": "fact_b73c58567609"
+    "id": "fact_b73c58567609",
+    "embedding": "gemini-embedding-001/1536/RETRIEVAL_DOCUMENT"
   },
   {
-    "id": "fact_158efaac2951"
+    "id": "fact_158efaac2951",
+    "embedding": "gemini-embedding-001/1536/RETRIEVAL_DOCUMENT"
   },
   {
-    "id": "fact_dde24bdf0e1e"
+    "id": "fact_dde24bdf0e1e",
+    "embedding": "gemini-embedding-001/1536/RETRIEVAL_DOCUMENT"
   },
   {
-    "id": "fact_545ef10a27b2"
+    "id": "fact_545ef10a27b2",
+    "embedding": "gemini-embedding-001/1536/RETRIEVAL_DOCUMENT"
   },
   {
-    "id": "fact_6e245305f0b2"
+    "id": "fact_6e245305f0b2",
+    "embedding": "gemini-embedding-001/1536/RETRIEVAL_DOCUMENT"
   },
   {
-    "id": "fact_8d852ea9edd5"
+    "id": "fact_8d852ea9edd5",
+    "embedding": "gemini-embedding-001/1536/RETRIEVAL_DOCUMENT"
   },
   {
-    "id": "fact_6238eb74e27e"
+    "id": "fact_6238eb74e27e",
+    "embedding": "gemini-embedding-001/1536/RETRIEVAL_DOCUMENT"
   },
   {
-    "id": "fact_50f11f1e4572"
+    "id": "fact_50f11f1e4572",
+    "embedding": "gemini-embedding-001/1536/RETRIEVAL_DOCUMENT"
   },
   {
-    "id": "fact_fd447e56bc5b"
+    "id": "fact_fd447e56bc5b",
+    "embedding": "gemini-embedding-001/1536/RETRIEVAL_DOCUMENT"
   },
   {
-    "id": "fact_c9993f072658"
+    "id": "fact_c9993f072658",
+    "embedding": "gemini-embedding-001/1536/RETRIEVAL_DOCUMENT"
   },
   {
-    "id": "fact_e9307af66e22"
+    "id": "fact_e9307af66e22",
+    "embedding": "gemini-embedding-001/1536/RETRIEVAL_DOCUMENT"
   },
   {
-    "id": "fact_d4668d0a5478"
+    "id": "fact_d4668d0a5478",
+    "embedding": "gemini-embedding-001/1536/RETRIEVAL_DOCUMENT"
   },
   {
-    "id": "fact_eb3ba526906f"
+    "id": "fact_eb3ba526906f",
+    "embedding": "gemini-embedding-001/1536/RETRIEVAL_DOCUMENT"
   },
   {
-    "id": "fact_3a2aac88096e"
+    "id": "fact_3a2aac88096e",
+    "embedding": "gemini-embedding-001/1536/RETRIEVAL_DOCUMENT"
   },
   {
-    "id": "fact_f7f17643daeb"
+    "id": "fact_f7f17643daeb",
+    "embedding": "gemini-embedding-001/1536/RETRIEVAL_DOCUMENT"
   },
   {
-    "id": "fact_699413544fa8"
+    "id": "fact_699413544fa8",
+    "embedding": "gemini-embedding-001/1536/RETRIEVAL_DOCUMENT"
   },
   {
-    "id": "fact_2236038950de"
+    "id": "fact_2236038950de",
+    "embedding": "gemini-embedding-001/1536/RETRIEVAL_DOCUMENT"
   },
   {
-    "id": "fact_d29188b42a1b"
+    "id": "fact_d29188b42a1b",
+    "embedding": "gemini-embedding-001/1536/RETRIEVAL_DOCUMENT"
   },
   {
-    "id": "fact_1e13baa2fe92"
+    "id": "fact_1e13baa2fe92",
+    "embedding": "gemini-embedding-001/1536/RETRIEVAL_DOCUMENT"
   }
 ]
