@@ -51,6 +51,17 @@ test('deck boot lines have strictly monotonic, format-exact timestamps', () => {
   }
 });
 
+test('deck boot lines stay strictly monotonic with every optional line present', () => {
+  const lines = buildDeckBootLines(
+    { ...bootInfo, vectorCount: 120 },
+    { reviewedOn: '2026-01-01', infoStale: true },
+  );
+  const seconds = lines.map((line) => Number(line.ts.slice(1, -1).trim()));
+  for (let i = 1; i < seconds.length; i++) {
+    expect(seconds[i]).toBeGreaterThan(seconds[i - 1] ?? -Infinity);
+  }
+});
+
 test('loader lines surface the real commit SHA, build timestamp, and dependency count', () => {
   const text = buildLoaderLines(bootInfo)
     .map((l) => l.text)
