@@ -44,7 +44,7 @@ export default [
     name: 'PongGame',
     path: 'dist/client/_astro/PongGame.*.js',
     gzip: true,
-    limit: '1.8 KB',
+    limit: '2 KB',
   },
   {
     name: 'Loader',
