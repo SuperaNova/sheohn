@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { prefersReducedMotion, slide } from '../../lib/motion';
+  import { prefersReducedMotion, slide } from '../../lib/reduced-motion';
 
   import ThemeToggle from './ThemeToggle.svelte';
   import { personalInfo } from '../../data/personalInfo';
