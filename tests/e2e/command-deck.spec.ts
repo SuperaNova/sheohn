@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
 
@@ -123,6 +124,25 @@ test.describe('Command deck', () => {
 
     await deckInput(page).press('ArrowUp');
     await expect(deckInput(page)).toHaveValue('ls');
+  });
+
+  test('the open command list passes axe, matches or not', async ({ page }) => {
+    await page.goto('/');
+    await waitForDeck(page);
+    const audit = async () =>
+      (
+        await new AxeBuilder({ page })
+          .include('aside[aria-label="Command Deck"]')
+          .analyze()
+      ).violations.map((v) => v.id);
+
+    await deckInput(page).fill('/');
+    await expect(page.getByRole('option').first()).toBeVisible();
+    expect(await audit()).toEqual([]);
+
+    await deckInput(page).fill('/zzz');
+    await expect(deck(page).getByText('no command matches')).toBeVisible();
+    expect(await audit()).toEqual([]);
   });
 
   test('Enter on a highlighted chip sends it and renders the reply', async ({
