@@ -27,8 +27,10 @@ function isFlagged(name: string, content: string): boolean {
       { stdio: 'pipe' },
     );
     return false;
-  } catch {
-    return true;
+  } catch (e) {
+    // Exit 1 means findings; anything else (e.g. a rule that failed to load) is a broken setup.
+    if ((e as { status?: number }).status === 1) return true;
+    throw e;
   }
 }
 
