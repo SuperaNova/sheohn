@@ -14,6 +14,12 @@ import {
   diffManifests,
   type ManifestEntry,
 } from '../src/lib/brain-diff';
+import {
+  RAG_DOCUMENT_EMBEDDING,
+  RAG_DOCUMENT_TASK,
+  RAG_EMBEDDING_DIMENSIONS,
+  RAG_EMBEDDING_MODEL,
+} from '../src/lib/rag';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -46,7 +52,7 @@ function writeManifest(manifest: ManifestEntry[]): void {
 async function updateBrain(): Promise<void> {
   const myFacts = readFacts();
   const previousManifest = readManifest();
-  const nextManifest = computeManifest(myFacts);
+  const nextManifest = computeManifest(myFacts, RAG_DOCUMENT_EMBEDDING);
   const { toAdd, toRemove } = diffManifests(previousManifest, nextManifest);
 
   // Hashed ID -> fact text, so only new/changed facts get embedded.
@@ -83,11 +89,12 @@ async function updateBrain(): Promise<void> {
     );
     const textsToAdd = toAdd.map((e) => idToText.get(e.id)!);
     const { embeddings } = await embedMany({
-      model: google.embeddingModel('gemini-embedding-001'),
+      model: google.embeddingModel(RAG_EMBEDDING_MODEL),
       values: textsToAdd,
       providerOptions: {
         google: {
-          outputDimensionality: 1536,
+          outputDimensionality: RAG_EMBEDDING_DIMENSIONS,
+          taskType: RAG_DOCUMENT_TASK,
         },
       },
     });

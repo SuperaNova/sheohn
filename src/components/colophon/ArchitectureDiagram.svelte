@@ -55,7 +55,7 @@
       w: 200,
       h: 64,
       detail:
-        "query_jared_memory embeds the visitor's question with gemini-embedding-001 at 1536 dimensions, then queries Upstash Vector for the top 6 nearest facts. Only matches scoring ≥ 0.75 ground the answer as cited footnotes; the rest surface only via the /trace command.",
+        "query_jared_memory embeds the visitor's question with gemini-embedding-001 at 1536 dimensions, as a retrieval query against facts embedded as retrieval documents, then queries Upstash Vector for the top 6 nearest facts. Only matches scoring ≥ 0.78 ground the answer as cited footnotes; the rest surface only via the /trace command.",
     },
     {
       id: 'ratelimit',
