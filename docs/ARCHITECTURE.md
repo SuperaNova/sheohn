@@ -65,7 +65,7 @@ sequenceDiagram
         LLM->>API: call tool `query_jared_memory`
         API->>DB: Embed query, fetch topK=6 vectors
         DB-->>API: Return candidates with scores
-        API-->>LLM: Facts scoring >= 0.75 kept, injected into context
+        API-->>LLM: Facts scoring >= 0.78 kept, injected into context
     end
 
     rect rgb(30, 50, 40)
@@ -92,7 +92,7 @@ sequenceDiagram
 
 ### 3. The Brain (RAG Tooling)
 
-The model is equipped with a `query_jared_memory` tool. When a user asks a specific question about background, skills, or projects, the LLM _suspends its response_, invokes the tool, and the Astro API connects to the Upstash Vector Database. It queries topK=6 candidates and keeps only those scoring >= `RAG_MIN_SCORE` (0.75, see `src/lib/rag.ts`), injecting the survivors back into the LLM so it can generate a hallucination-free response based purely on the factual embeddings (from `scripts/update-brain.ts`). Kept facts render as footnote citations with their scores in the chat UI, and the full retrieval trace (kept + filtered-out candidates) is replayable via the `/trace` shell command.
+The model is equipped with a `query_jared_memory` tool. When a user asks a specific question about background, skills, or projects, the LLM _suspends its response_, invokes the tool, and the Astro API connects to the Upstash Vector Database. It queries topK=6 candidates and keeps only those scoring >= `RAG_MIN_SCORE` (0.78, see `src/lib/rag.ts`), injecting the survivors back into the LLM so it can generate a hallucination-free response based purely on the factual embeddings (from `scripts/update-brain.ts`). Kept facts render as footnote citations with their scores in the chat UI, and the full retrieval trace (kept + filtered-out candidates) is replayable via the `/trace` shell command.
 
 ---
 

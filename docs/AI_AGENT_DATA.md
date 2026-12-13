@@ -16,13 +16,13 @@ flowchart TD
     D[Visitor asks a question] --> E{api/chat.ts}
     E -->|1. Searches, topK=6| C
     C -->|2. Returns candidates with scores| E
-    E -->|3. Keeps score >= 0.75, injects as context| F[LLM / Gemini]
+    E -->|3. Keeps score >= 0.78, injects as context| F[LLM / Gemini]
     F -->|4. Generates response| G[Command Deck UI]
 ```
 
 ## The brain also syncs via CI
 
-Pushing a change to `scripts/my_facts.json` on `main` triggers `.github/workflows/brain.yml`: it diffs a content-hash manifest (`scripts/brain-manifest.json`) against the new facts and upserts/deletes only the vectors that actually changed, then commits the updated manifest back. A PR touching `my_facts.json` gets a dry-run job instead — same diff logic, no Upstash/Gemini calls, posted as a PR comment so you can sanity-check what would change before merging. The manual path below (`npx tsx scripts/update-brain.ts`) still works locally and does the same content-hash diffing.
+Pushing a change to `scripts/my_facts.json`, or to the embedding settings in `src/lib/rag.ts`, on `main` triggers `.github/workflows/brain.yml`: it diffs a content-hash manifest (`scripts/brain-manifest.json`) against the new facts and upserts/deletes only the vectors that actually changed, then commits the updated manifest back. A PR touching `my_facts.json` gets a dry-run job instead — same diff logic, no Upstash/Gemini calls, posted as a PR comment so you can sanity-check what would change before merging. The manual path below (`npx tsx scripts/update-brain.ts`) still works locally and does the same content-hash diffing.
 
 ## Adding New Knowledge
 

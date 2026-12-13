@@ -26,7 +26,6 @@ export const labeledQueries: LabeledQuery[] = [
     ],
   },
   {
-    // Known ranking gap: the fact is indexed but this prompt has failed to surface it.
     name: 'leadership — roles held',
     query: 'What leadership roles does Jared hold?',
     expectedFacts: [
