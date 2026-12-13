@@ -1,6 +1,5 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
-  import { fly } from 'svelte/transition';
   import { SvelteSet } from 'svelte/reactivity';
   import { get } from 'svelte/store';
 
@@ -33,7 +32,7 @@
   import type { ShellCtx, ShellLogEntry } from '../../lib/shell/registry';
   import type { BootInfo } from '../../lib/boot-info';
   import { formatRagTrace, type RagQueryResult } from '../../lib/rag';
-  import { prefersReducedMotion } from '../../lib/motion';
+  import { fly, prefersReducedMotion } from '../../lib/reduced-motion';
   import { chatErrorNotice } from '../../lib/chat-guard';
 
   const SCENE_TARGETS = ['hero', 'about', 'stack', 'projects', 'contact'];

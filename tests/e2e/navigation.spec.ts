@@ -29,3 +29,33 @@ test.describe('Primary navigation', () => {
     await expect(resumeLink).toHaveAttribute('target', '_blank');
   });
 });
+
+test.describe('Reduced motion', () => {
+  test.use({ viewport: { width: 360, height: 740 } });
+
+  test('the mobile menu opens without a JS animation', async ({ page }) => {
+    await page.goto('/about');
+    const toggle = page.getByRole('button', { name: 'Open menu' });
+    await expect(async () => {
+      await toggle.click();
+      await expect(
+        page.getByRole('navigation', { name: 'Mobile' }),
+      ).toBeVisible({
+        timeout: 1000,
+      });
+    }).toPass({ timeout: 15000 });
+
+    const running = await page.evaluate(
+      () =>
+        document
+          .getAnimations()
+          .filter(
+            (a) =>
+              a.playState === 'running' &&
+              !(a instanceof CSSAnimation) &&
+              !(a instanceof CSSTransition),
+          ).length,
+    );
+    expect(running).toBe(0);
+  });
+});

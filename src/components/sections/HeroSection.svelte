@@ -3,7 +3,7 @@
   import { Spring } from 'svelte/motion';
   import { get } from 'svelte/store';
   import { inview } from '../../lib/actions/inview';
-  import { prefersReducedMotion } from '../../lib/motion';
+  import { prefersReducedMotion } from '../../lib/reduced-motion';
   import {
     isEnteringDark,
     shouldPlayDarkEntrance,

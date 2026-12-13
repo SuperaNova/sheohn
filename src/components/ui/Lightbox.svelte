@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, onDestroy } from 'svelte';
-  import { fade, scale } from 'svelte/transition';
+  import { fade, scale } from '../../lib/reduced-motion';
 
   // Zero-config image zoom: scans the case-study article for <img>s and opens a click-to-zoom overlay.
 

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { fade } from 'svelte/transition';
+  import { fade } from '../../lib/reduced-motion';
   // The iframe mounts only after the visitor clicks Load document; a spinner shows until its load event.
 
   let {

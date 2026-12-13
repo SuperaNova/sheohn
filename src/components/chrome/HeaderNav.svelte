@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { slide } from 'svelte/transition';
+  import { prefersReducedMotion, slide } from '../../lib/reduced-motion';
 
   import ThemeToggle from './ThemeToggle.svelte';
   import { personalInfo } from '../../data/personalInfo';
@@ -86,7 +86,10 @@
       onclick={(e) => {
         if (window.location.pathname === '/') {
           e.preventDefault();
-          window.scrollTo({ top: 0, behavior: 'smooth' });
+          window.scrollTo({
+            top: 0,
+            behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+          });
         }
       }}
       class="font-display text-xl font-bold tracking-wide text-[var(--color-on-surface)]"

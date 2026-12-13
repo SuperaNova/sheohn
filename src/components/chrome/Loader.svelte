@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { fly } from 'svelte/transition';
+  import { fly } from '../../lib/reduced-motion';
   import { cubicOut } from 'svelte/easing';
   import type { BootInfo } from '../../lib/boot-info';
   import { buildLoaderLines } from '../../lib/dmesg';
