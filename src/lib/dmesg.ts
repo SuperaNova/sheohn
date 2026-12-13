@@ -21,10 +21,14 @@ export function formatDmesgTimestamp(seconds: number): string {
   return `[${(secPart ?? '0').padStart(4, ' ')}.${fracPart}]`;
 }
 
+// Past the end of the offset table, keep stepping forward: ts doubles as the render key.
+const OVERFLOW_STEP_SEC = 0.000213;
+
 function toLines(raw: RawLine[], offsetsSec: number[]): DmesgLine[] {
+  const last = offsetsSec[offsetsSec.length - 1] ?? 0;
   return raw.map((line, i) => ({
     ts: formatDmesgTimestamp(
-      offsetsSec[i] ?? offsetsSec[offsetsSec.length - 1] ?? 0,
+      offsetsSec[i] ?? last + (i - offsetsSec.length + 1) * OVERFLOW_STEP_SEC,
     ),
     tag: line.tag,
     text: line.text,
