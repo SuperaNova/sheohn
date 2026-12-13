@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { fade } from 'svelte/transition';
+  import { fade } from '../../lib/reduced-motion';
   // The iframe mounts only after the visitor clicks Load document; a spinner shows until its load event.
 
   let {
@@ -28,7 +28,7 @@
           >{caption}</span
         >
         <span
-          class="font-mono text-[11px] tracking-wide text-[var(--color-on-surface-muted)]/70"
+          class="font-mono text-[11px] tracking-wide text-[var(--color-on-surface-muted)]"
           >{fileName}</span
         >
         <button
@@ -86,7 +86,7 @@
       Open document ↗
     </a>
     <span
-      class="font-mono text-[11px] tracking-wide text-[var(--color-on-surface-muted)]/70"
+      class="font-mono text-[11px] tracking-wide text-[var(--color-on-surface-muted)]"
       >opens {fileName} in a new tab</span
     >
   </div>

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { Spring } from 'svelte/motion';
+  import { prefersReducedMotion } from '../../lib/reduced-motion';
   import { scrollState } from '../../store';
 
   let scrollY = $state(0);
@@ -12,11 +13,11 @@
   });
 
   $effect(() => {
-    if (scrollHeight > innerHeight && innerHeight > 0) {
-      progress.target = scrollY / (scrollHeight - innerHeight);
-    } else {
-      progress.target = 0;
-    }
+    const target =
+      scrollHeight > innerHeight && innerHeight > 0
+        ? scrollY / (scrollHeight - innerHeight)
+        : 0;
+    progress.set(target, { instant: prefersReducedMotion() });
     scrollState.set({ scrollY, scrollHeight, innerHeight });
   });
 </script>

@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
 
@@ -110,6 +111,38 @@ test.describe('Command deck', () => {
 
     await deckInput(page).press('ArrowDown');
     await expect(current).toHaveText('show me his resume');
+  });
+
+  test('ArrowUp on an empty prompt recalls the last shell command', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await waitForDeck(page);
+    await deckInput(page).fill('ls');
+    await deckInput(page).press('Enter');
+    await expect(deckInput(page)).toHaveValue('');
+
+    await deckInput(page).press('ArrowUp');
+    await expect(deckInput(page)).toHaveValue('ls');
+  });
+
+  test('the open command list passes axe, matches or not', async ({ page }) => {
+    await page.goto('/');
+    await waitForDeck(page);
+    const audit = async () =>
+      (
+        await new AxeBuilder({ page })
+          .include('aside[aria-label="Command Deck"]')
+          .analyze()
+      ).violations.map((v) => v.id);
+
+    await deckInput(page).fill('/');
+    await expect(page.getByRole('option').first()).toBeVisible();
+    expect(await audit()).toEqual([]);
+
+    await deckInput(page).fill('/zzz');
+    await expect(deck(page).getByText('no command matches')).toBeVisible();
+    expect(await audit()).toEqual([]);
   });
 
   test('Enter on a highlighted chip sends it and renders the reply', async ({
@@ -264,5 +297,31 @@ test.describe('Lazy chat transport', () => {
     await deckInput(page).press('Enter');
     await expect(deck(page).getByText(/Opening Jared's resume/i)).toBeVisible();
     expect(chunkRequests.length).toBeGreaterThan(0);
+  });
+});
+
+test.describe('Command deck on touch', () => {
+  test.use({
+    hasTouch: true,
+    isMobile: true,
+    viewport: { width: 360, height: 740 },
+  });
+  test.skip(
+    ({ browserName }) => browserName !== 'chromium',
+    'isMobile is Chromium-only',
+  );
+
+  test('typing a slash opens the command list on a page with no hero CTA', async ({
+    page,
+  }) => {
+    await page.goto('/about');
+    await expect(deckInput(page)).toBeVisible();
+    await expect(async () => {
+      await deckInput(page).tap();
+      await deckInput(page).fill('/');
+      await expect(page.locator('#deck-command-list')).toBeVisible({
+        timeout: 1000,
+      });
+    }).toPass({ timeout: 15000 });
   });
 });

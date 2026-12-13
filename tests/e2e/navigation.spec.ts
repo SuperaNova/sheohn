@@ -29,3 +29,77 @@ test.describe('Primary navigation', () => {
     await expect(resumeLink).toHaveAttribute('target', '_blank');
   });
 });
+
+test.describe('Reduced motion', () => {
+  test.use({ viewport: { width: 360, height: 740 } });
+
+  test('the mobile menu opens without a JS animation', async ({ page }) => {
+    await page.goto('/about');
+    const toggle = page.getByRole('button', { name: 'Open menu' });
+    await expect(async () => {
+      await toggle.click();
+      await expect(
+        page.getByRole('navigation', { name: 'Mobile' }),
+      ).toBeVisible({
+        timeout: 1000,
+      });
+    }).toPass({ timeout: 15000 });
+
+    const running = await page.evaluate(
+      () =>
+        document
+          .getAnimations()
+          .filter(
+            (a) =>
+              a.playState === 'running' &&
+              !(a instanceof CSSAnimation) &&
+              !(a instanceof CSSTransition),
+          ).length,
+    );
+    expect(running).toBe(0);
+  });
+});
+
+test.describe('Header nav semantics', () => {
+  test('marks the current page link', async ({ page }) => {
+    await page.goto('/about');
+    const primary = page.getByRole('navigation', { name: 'Primary' });
+    await expect(primary.getByRole('link', { name: 'about' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    await expect(
+      primary.getByRole('link', { name: 'projects' }),
+    ).not.toHaveAttribute('aria-current', /.*/);
+  });
+
+  test.describe('mobile menu', () => {
+    test.use({ viewport: { width: 360, height: 740 } });
+
+    test('reports its state and closes on Escape', async ({ page }) => {
+      await page.goto('/about');
+      const toggle = page.getByRole('button', { name: 'Open menu' });
+      await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+
+      const mobileNav = page.getByRole('navigation', { name: 'Mobile' });
+      await expect(async () => {
+        await toggle.click();
+        await expect(mobileNav).toBeVisible({ timeout: 1000 });
+      }).toPass({ timeout: 15000 });
+
+      const closeButton = page.getByRole('button', { name: 'Close menu' });
+      await expect(closeButton).toHaveAttribute('aria-expanded', 'true');
+      await expect(mobileNav).toHaveAttribute(
+        'id',
+        (await closeButton.getAttribute('aria-controls')) ?? 'missing',
+      );
+
+      await mobileNav.getByRole('link', { name: 'now' }).focus();
+      await page.keyboard.press('Escape');
+      await expect(mobileNav).toBeHidden();
+      await expect(
+        page.getByRole('button', { name: 'Open menu' }),
+      ).toBeFocused();
+    });
+  });
+});
