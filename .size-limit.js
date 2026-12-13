@@ -163,10 +163,11 @@ export default [
     limit: '1.3 KB',
   },
   {
-    name: 'svelte-transition',
-    path: 'dist/client/_astro/transition.*.js',
+    // svelte/transition, wrapped to honour reduced motion.
+    name: 'reduced-motion',
+    path: 'dist/client/_astro/reduced-motion.*.js',
     gzip: true,
-    limit: '0.8 KB',
+    limit: '1 KB',
   },
   {
     name: 'svelte-motion',

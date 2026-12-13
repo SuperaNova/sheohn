@@ -1,7 +1,7 @@
 <script lang="ts">
   // Dark-only decorative hero scene (sky, stars, sun, glow, grid, scanlines, vignette); tokens come
   // from global.css. Animations pause offscreen and never run under reduced motion.
-  import { prefersReducedMotion } from '../../lib/motion';
+  import { prefersReducedMotion } from '../../lib/reduced-motion';
 
   // Driven by HeroSection: powering = full power-on choreography, entrance = quieter dark-landing.
   let {
