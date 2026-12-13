@@ -112,6 +112,19 @@ test.describe('Command deck', () => {
     await expect(current).toHaveText('show me his resume');
   });
 
+  test('ArrowUp on an empty prompt recalls the last shell command', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await waitForDeck(page);
+    await deckInput(page).fill('ls');
+    await deckInput(page).press('Enter');
+    await expect(deckInput(page)).toHaveValue('');
+
+    await deckInput(page).press('ArrowUp');
+    await expect(deckInput(page)).toHaveValue('ls');
+  });
+
   test('Enter on a highlighted chip sends it and renders the reply', async ({
     page,
   }) => {
@@ -264,5 +277,31 @@ test.describe('Lazy chat transport', () => {
     await deckInput(page).press('Enter');
     await expect(deck(page).getByText(/Opening Jared's resume/i)).toBeVisible();
     expect(chunkRequests.length).toBeGreaterThan(0);
+  });
+});
+
+test.describe('Command deck on touch', () => {
+  test.use({
+    hasTouch: true,
+    isMobile: true,
+    viewport: { width: 360, height: 740 },
+  });
+  test.skip(
+    ({ browserName }) => browserName !== 'chromium',
+    'isMobile is Chromium-only',
+  );
+
+  test('typing a slash opens the command list on a page with no hero CTA', async ({
+    page,
+  }) => {
+    await page.goto('/about');
+    await expect(deckInput(page)).toBeVisible();
+    await expect(async () => {
+      await deckInput(page).tap();
+      await deckInput(page).fill('/');
+      await expect(page.locator('#deck-command-list')).toBeVisible({
+        timeout: 1000,
+      });
+    }).toPass({ timeout: 15000 });
   });
 });
