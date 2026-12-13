@@ -20,6 +20,7 @@
 
   let activeId = $state('');
   let isMenuOpen = $state(false);
+  let menuButton = $state<HTMLButtonElement | null>(null);
   // Client-only (empty on the server) to avoid a hydration mismatch on the live clock.
   let clock = $state('');
 
@@ -58,6 +59,12 @@
     clock = `${time} (${offset})`;
   }
 
+  function onWindowKeydown(e: KeyboardEvent) {
+    if (e.key !== 'Escape' || !isMenuOpen) return;
+    isMenuOpen = false;
+    menuButton?.focus();
+  }
+
   onMount(() => {
     computeActive();
     tickClock();
@@ -74,6 +81,8 @@
     };
   });
 </script>
+
+<svelte:window onkeydown={onWindowKeydown} />
 
 <header
   class="fixed inset-x-0 top-0 z-50 border-b-2 border-[var(--color-on-surface-muted)] bg-[var(--color-surface)]/95 backdrop-blur-md"
@@ -118,7 +127,11 @@
     <div class="flex items-center gap-3 md:hidden">
       <ThemeToggle compact />
       <button
+        bind:this={menuButton}
+        type="button"
         aria-label={isMenuOpen ? 'Close menu' : 'Open menu'}
+        aria-expanded={isMenuOpen}
+        aria-controls="mobile-nav"
         class="text-[var(--color-on-surface)] transition hover:text-[var(--color-tertiary)]"
         onclick={() => (isMenuOpen = !isMenuOpen)}
       >
@@ -159,6 +172,7 @@
 
   {#if isMenuOpen}
     <nav
+      id="mobile-nav"
       aria-label="Mobile"
       transition:slide={{ duration: 250 }}
       class="border-b-2 border-[var(--color-on-surface-muted)] bg-[var(--color-surface)]/95 font-mono backdrop-blur-md md:hidden"
@@ -191,6 +205,7 @@
     href={section.path}
     target={section.external ? '_blank' : undefined}
     rel={section.external ? 'noreferrer' : undefined}
+    aria-current={isActive ? 'page' : undefined}
     class="{linkClass} {isActive
       ? 'text-[var(--color-tertiary)] underline decoration-2 underline-offset-[6px]'
       : 'text-[var(--color-on-surface-muted)] hover:text-[var(--color-on-surface)]'}"

@@ -16,20 +16,24 @@
   } = $props();
 </script>
 
-<ul
-  id="deck-command-list"
-  role="listbox"
-  aria-label="Commands"
-  style:max-height={maxHeightPx ? `${maxHeightPx}px` : undefined}
-  class="max-h-72 overflow-y-auto p-2 font-mono text-sm"
->
-  {#if commands.length === 0}
-    <li class="px-3 py-4 text-center text-[var(--color-console-text-dim)]">
-      no command matches "{inputValue.trimStart().slice(1)}"
-    </li>
-  {:else}
+{#if commands.length === 0}
+  <p
+    id="deck-command-list"
+    role="status"
+    class="px-5 py-6 text-center font-mono text-sm text-[var(--color-console-text-dim)]"
+  >
+    no command matches "{inputValue.trimStart().slice(1)}"
+  </p>
+{:else}
+  <ul
+    id="deck-command-list"
+    role="listbox"
+    aria-label="Commands"
+    style:max-height={maxHeightPx ? `${maxHeightPx}px` : undefined}
+    class="max-h-72 overflow-y-auto p-2 font-mono text-sm"
+  >
     {#each commands as cmd, i (cmd.name)}
-      <li>
+      <li role="none">
         <button
           type="button"
           role="option"
@@ -47,5 +51,5 @@
         </button>
       </li>
     {/each}
-  {/if}
-</ul>
+  </ul>
+{/if}

@@ -8,6 +8,7 @@
   const PADDLE_WIDTH = 10;
   const PADDLE_HEIGHT = 80;
   const BALL_SIZE = 10;
+  const KEY_PADDLE_SPEED = 7;
 
   const width = 600;
   const height = 400;
@@ -22,6 +23,8 @@
   let playerScore = $state(0);
   let aiScore = $state(0);
   let playing = $state(false);
+  // -1 up, 1 down, 0 idle: held arrow keys move the paddle every frame.
+  let keyDirection = 0;
 
   function resetBall() {
     ballX = width / 2;
@@ -39,6 +42,11 @@
       aiY -= 4;
     }
     aiY = Math.max(0, Math.min(height - PADDLE_HEIGHT, aiY));
+  }
+
+  function movePlayerPaddle(y: number) {
+    playerY = Math.max(0, Math.min(height - PADDLE_HEIGHT, y));
+    if (!playing) playing = true;
   }
 
   function updateBallPosition() {
@@ -141,6 +149,8 @@
   function gameLoop() {
     if (!ctx) return;
 
+    if (keyDirection)
+      movePlayerPaddle(playerY + keyDirection * KEY_PADDLE_SPEED);
     updateAI();
     updateBallPosition();
     bounceOffWalls();
@@ -157,11 +167,7 @@
     const rect = canvas.getBoundingClientRect();
     const scaleY = canvas.height / rect.height;
     const mouseY = (e.clientY - rect.top) * scaleY;
-    playerY = Math.max(
-      0,
-      Math.min(height - PADDLE_HEIGHT, mouseY - PADDLE_HEIGHT / 2),
-    );
-    if (!playing) playing = true;
+    movePlayerPaddle(mouseY - PADDLE_HEIGHT / 2);
   }
 
   function handleTouchMove(e: TouchEvent) {
@@ -171,11 +177,22 @@
     const rect = canvas.getBoundingClientRect();
     const scaleY = canvas.height / rect.height;
     const touchY = (touch.clientY - rect.top) * scaleY;
-    playerY = Math.max(
-      0,
-      Math.min(height - PADDLE_HEIGHT, touchY - PADDLE_HEIGHT / 2),
-    );
-    if (!playing) playing = true;
+    movePlayerPaddle(touchY - PADDLE_HEIGHT / 2);
+  }
+
+  function handleKeydown(e: KeyboardEvent) {
+    if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+    e.preventDefault();
+    keyDirection = e.key === 'ArrowUp' ? -1 : 1;
+    movePlayerPaddle(playerY);
+  }
+
+  function handleKeyup(e: KeyboardEvent) {
+    if (
+      (e.key === 'ArrowUp' && keyDirection === -1) ||
+      (e.key === 'ArrowDown' && keyDirection === 1)
+    )
+      keyDirection = 0;
   }
 
   onMount(() => {
@@ -188,9 +205,8 @@
     // Svelte 5 has no event modifiers; register touchmove manually so preventDefault() works.
     canvas.addEventListener('touchmove', handleTouchMove, { passive: false });
 
+    // The serve waits for the first input, so nothing moves on its own.
     resetBall();
-    // Hold the serve under reduced motion (input still starts the game); keeps screenshots deterministic.
-    playing = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     gameLoop();
 
     return () => {
@@ -210,11 +226,20 @@
     <span>SYS.AI</span>
   </div>
 
+  <!-- application lets screen readers pass the arrow keys through to the game. -->
+  <!-- svelte-ignore a11y_no_interactive_element_to_noninteractive_role -->
   <canvas
     bind:this={canvas}
+    tabindex="0"
+    role="application"
+    aria-label="Pong against SYS.AI. Move your paddle with the mouse, touch, or the up and down arrow keys."
     onmousemove={handleMouseMove}
-    class="block h-full w-full cursor-none touch-none"
+    onkeydown={handleKeydown}
+    onkeyup={handleKeyup}
+    onblur={() => (keyDirection = 0)}
+    class="block h-full w-full cursor-none touch-none focus-visible:ring-2 focus-visible:ring-[var(--color-tertiary)] focus-visible:outline-none focus-visible:ring-inset"
   ></canvas>
+  <p role="status" class="sr-only">You {playerScore}, SYS.AI {aiScore}</p>
 
   {#if !playing && playerScore === 0 && aiScore === 0}
     <div
@@ -223,7 +248,7 @@
       <span
         class="animate-pulse rounded bg-black/50 px-3 py-1 text-sm font-semibold text-white backdrop-blur"
       >
-        Move mouse to start
+        Move the mouse or press ↑↓ to start
       </span>
     </div>
   {/if}
