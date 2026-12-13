@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, onDestroy } from 'svelte';
-  import { fade, scale } from 'svelte/transition';
+  import { fade, scale } from '../../lib/reduced-motion';
 
   // Zero-config image zoom: scans the case-study article for <img>s and opens a click-to-zoom overlay.
 
@@ -11,6 +11,10 @@
   let closeBtn = $state<HTMLButtonElement | null>(null);
   // Element focused before opening, so focus returns there on close.
   let lastFocused: HTMLElement | null = null;
+
+  function handleImageKeydown(e: KeyboardEvent) {
+    if (e.key === 'Enter' || e.key === ' ') handleClick(e);
+  }
 
   function handleClick(e: Event) {
     e.preventDefault();
@@ -55,12 +59,25 @@
     bound = [...document.querySelectorAll<HTMLImageElement>('article img')];
     for (const img of bound) {
       img.style.cursor = 'zoom-in';
+      img.tabIndex = 0;
+      img.setAttribute('role', 'button');
+      img.setAttribute(
+        'aria-label',
+        img.alt ? `Enlarge image: ${img.alt}` : 'Enlarge image',
+      );
       img.addEventListener('click', handleClick);
+      img.addEventListener('keydown', handleImageKeydown);
     }
   }
 
   function unbind() {
-    for (const img of bound) img.removeEventListener('click', handleClick);
+    for (const img of bound) {
+      img.removeEventListener('click', handleClick);
+      img.removeEventListener('keydown', handleImageKeydown);
+      img.removeAttribute('tabindex');
+      img.removeAttribute('role');
+      img.removeAttribute('aria-label');
+    }
     bound = [];
   }
 

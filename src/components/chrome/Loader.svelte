@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { fly } from 'svelte/transition';
+  import { fly } from '../../lib/reduced-motion';
   import { cubicOut } from 'svelte/easing';
   import type { BootInfo } from '../../lib/boot-info';
   import { buildLoaderLines } from '../../lib/dmesg';
@@ -28,6 +28,17 @@
     80, 20, 90, 20, 100, 60,
   ];
   const HOLD_MS = 200;
+  const SCROLL_KEYS = new Set([
+    ' ',
+    'ArrowUp',
+    'ArrowDown',
+    'ArrowLeft',
+    'ArrowRight',
+    'PageUp',
+    'PageDown',
+    'Home',
+    'End',
+  ]);
   const FAILSAFE_MS = 1500;
 
   let isLoading = $state(true);
@@ -117,9 +128,10 @@
   function handleKeydown(e: KeyboardEvent) {
     // Loader never unmounts (client:load), so this listener must no-op once finished or it would
     // swallow every keystroke (e.g. Enter in the deck).
-    if (finished) return;
-    // Prevent scroll and browser defaults (space, /, arrows) while the overlay is up.
-    e.preventDefault();
+    // Browser and OS shortcuts pass straight through.
+    if (finished || e.ctrlKey || e.metaKey || e.altKey) return;
+    // Only scroll keys are blocked; Tab and the rest keep their default.
+    if (SCROLL_KEYS.has(e.key)) e.preventDefault();
     skip();
   }
 </script>
@@ -127,12 +139,10 @@
 <svelte:window onkeydown={handleKeydown} />
 
 {#if isLoading}
-  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+  <!-- Decorative and gone in ~2s; keys skip it via the window listener. -->
   <div
     id="global-loader"
-    role="log"
-    aria-label="Boot sequence"
-    aria-live="polite"
+    aria-hidden="true"
     bind:this={logEl}
     onclick={skip}
     out:fly={{ y: '-100%', duration: 500, easing: cubicOut }}

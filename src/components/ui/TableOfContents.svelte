@@ -42,7 +42,7 @@
 </script>
 
 {#if headings.length > 0}
-  <nav class="pr-8 pb-12">
+  <nav aria-label="On this page" class="pr-8 pb-12">
     <a
       href="/projects"
       class="group mb-12 inline-flex items-center gap-2 text-[10px] font-bold tracking-[0.15em] text-[var(--color-on-surface-muted)] uppercase transition-colors hover:text-[var(--color-on-surface)]"

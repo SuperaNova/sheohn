@@ -32,7 +32,7 @@
         </span>
       </div>
 
-      <h4 class="mb-4 text-base text-[var(--color-primary-container)]">
+      <h4 class="mb-4 text-base text-[var(--color-tertiary)]">
         {item.organization}
       </h4>
 

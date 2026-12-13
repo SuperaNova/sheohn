@@ -2,14 +2,22 @@ name: Brain sync
 
 # Brain-as-code CI: scripts/my_facts.json is the source of truth for the
 # Upstash Vector "brain" query_jared_memory retrieves from.
-# Path-filtered to that file so this workflow only runs when facts actually
-# change, keeping Gemini/Upstash free-tier usage low.
+# Path-filtered to the facts and the embedding settings, so it only runs when
+# vectors need re-embedding, keeping Gemini/Upstash free-tier usage low.
 on:
   push:
     branches: [main]
-    paths: ['scripts/my_facts.json']
+    paths:
+      - 'scripts/my_facts.json'
+      - 'scripts/update-brain.ts'
+      - 'src/lib/brain-diff.ts'
+      - 'src/lib/rag.ts'
   pull_request:
-    paths: ['scripts/my_facts.json']
+    paths:
+      - 'scripts/my_facts.json'
+      - 'scripts/update-brain.ts'
+      - 'src/lib/brain-diff.ts'
+      - 'src/lib/rag.ts'
 
 permissions:
   contents: read

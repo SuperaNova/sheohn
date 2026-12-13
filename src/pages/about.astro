@@ -20,11 +20,11 @@ import { firstName, personalInfo } from '../data/personalInfo';
     >
       <div class="grid items-start gap-10 lg:grid-cols-[1.2fr_0.8fr]">
         <div>
-          <h2
+          <h1
             class="font-display text-4xl text-[var(--color-on-surface)] sm:text-5xl"
           >
             About Me
-          </h2>
+          </h1>
           {
             personalInfo.about.paragraphs.map((p, i) => (
               <p
@@ -40,11 +40,11 @@ import { firstName, personalInfo } from '../data/personalInfo';
           class="h-fit rounded-2xl border border-[var(--color-outline-variant)] bg-[color-mix(in_srgb,var(--color-surface-container-high)_80%,transparent)] p-8 shadow-sm"
         >
           <p class="readout">Current Focus</p>
-          <h3
+          <h2
             class="font-display mt-3 text-2xl font-semibold text-[var(--color-on-surface)]"
           >
             {personalInfo.about.currentFocusTitle}
-          </h3>
+          </h2>
           <p
             class="mt-4 text-sm leading-relaxed text-[var(--color-on-surface-muted)]"
           >

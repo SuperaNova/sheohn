@@ -10,6 +10,7 @@ import {
   RAG_EMBEDDING_DIMENSIONS,
   RAG_EMBEDDING_MODEL,
   RAG_MIN_SCORE,
+  RAG_QUERY_TASK,
   RAG_TOP_K,
   type RagFact,
 } from '../src/lib/rag';
@@ -27,7 +28,10 @@ async function retrieve(query: string): Promise<RagFact[]> {
     model: google.embeddingModel(RAG_EMBEDDING_MODEL),
     value: query,
     providerOptions: {
-      google: { outputDimensionality: RAG_EMBEDDING_DIMENSIONS },
+      google: {
+        outputDimensionality: RAG_EMBEDDING_DIMENSIONS,
+        taskType: RAG_QUERY_TASK,
+      },
     },
   });
 
