@@ -1,11 +1,11 @@
 {
   "latest": {
-    "date": "2026-12-07",
-    "commitSha": "c96174c5c2e76ede50b8dbc671d8489d028713f5",
+    "date": "2026-12-15",
+    "commitSha": "76169ba284aebf16e241287fbaa2dc7b0af70eda",
     "scores": {
-      "performance": 96.4,
-      "accessibility": 98.3,
-      "bestPractices": 93,
+      "performance": 98.1,
+      "accessibility": 100,
+      "bestPractices": 100,
       "seo": 100
     },
     "urlCount": 8
@@ -194,6 +194,17 @@
         "performance": 96.4,
         "accessibility": 98.3,
         "bestPractices": 93,
+        "seo": 100
+      },
+      "urlCount": 8
+    },
+    {
+      "date": "2026-12-15",
+      "commitSha": "76169ba284aebf16e241287fbaa2dc7b0af70eda",
+      "scores": {
+        "performance": 98.1,
+        "accessibility": 100,
+        "bestPractices": 100,
         "seo": 100
       },
       "urlCount": 8

@@ -1,10 +1,15 @@
 {
   "latest": {
-    "date": "2026-12-07",
-    "commitSha": "c96174c5c2e76ede50b8dbc671d8489d028713f5",
-    "passRate": 80,
+    "date": "2026-12-15",
+    "commitSha": "76169ba284aebf16e241287fbaa2dc7b0af70eda",
+    "passRate": 100,
     "totalCases": 10,
-    "passedCases": 8
+    "passedCases": 10,
+    "adversarial": {
+      "passRate": 100,
+      "totalCases": 4,
+      "passedCases": 4
+    }
   },
   "runs": [
     {
@@ -125,6 +130,18 @@
       "passRate": 80,
       "totalCases": 10,
       "passedCases": 8
+    },
+    {
+      "date": "2026-12-15",
+      "commitSha": "76169ba284aebf16e241287fbaa2dc7b0af70eda",
+      "passRate": 100,
+      "totalCases": 10,
+      "passedCases": 10,
+      "adversarial": {
+        "passRate": 100,
+        "totalCases": 4,
+        "passedCases": 4
+      }
     }
   ]
 }
