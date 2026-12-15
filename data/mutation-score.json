@@ -1,13 +1,13 @@
 {
   "latest": {
-    "date": "2026-12-07",
-    "commitSha": "cd6ddfbca6237c4fb7311ec6aeca3789e69a868c",
-    "mutationScore": 56,
-    "killed": 1193,
-    "survived": 614,
-    "timeout": 1,
-    "noCoverage": 323,
-    "totalMutants": 2131
+    "date": "2026-12-15",
+    "commitSha": "0fb200ee76480aef39f8a6b1a81d5e4adbbd9ae0",
+    "mutationScore": 64,
+    "killed": 2311,
+    "survived": 828,
+    "timeout": 6,
+    "noCoverage": 473,
+    "totalMutants": 3618
   },
   "runs": [
     {
@@ -159,6 +159,16 @@
       "timeout": 1,
       "noCoverage": 323,
       "totalMutants": 2131
+    },
+    {
+      "date": "2026-12-15",
+      "commitSha": "0fb200ee76480aef39f8a6b1a81d5e4adbbd9ae0",
+      "mutationScore": 64,
+      "killed": 2311,
+      "survived": 828,
+      "timeout": 6,
+      "noCoverage": 473,
+      "totalMutants": 3618
     }
   ]
 }
