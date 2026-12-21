@@ -1,9 +1,9 @@
 {
   "latest": {
-    "date": "2026-12-15",
-    "commitSha": "76169ba284aebf16e241287fbaa2dc7b0af70eda",
+    "date": "2026-12-21",
+    "commitSha": "428168eff0cfafbd95764a3d4a2269803fe049fa",
     "scores": {
-      "performance": 98.1,
+      "performance": 97.9,
       "accessibility": 100,
       "bestPractices": 100,
       "seo": 100
@@ -203,6 +203,17 @@
       "commitSha": "76169ba284aebf16e241287fbaa2dc7b0af70eda",
       "scores": {
         "performance": 98.1,
+        "accessibility": 100,
+        "bestPractices": 100,
+        "seo": 100
+      },
+      "urlCount": 8
+    },
+    {
+      "date": "2026-12-21",
+      "commitSha": "428168eff0cfafbd95764a3d4a2269803fe049fa",
+      "scores": {
+        "performance": 97.9,
         "accessibility": 100,
         "bestPractices": 100,
         "seo": 100
