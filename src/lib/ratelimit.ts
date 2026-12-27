@@ -1,5 +1,7 @@
 import { Ratelimit } from '@upstash/ratelimit';
 import { Redis } from '@upstash/redis';
+import type { LimitOutcome } from './chat-guard';
+import type { MemoryLimiter } from './memory-limit';
 
 // Shared Upstash Redis client, built once at module load; import.meta.env first (Astro SSR),
 // process.env as the runtime fallback.
@@ -13,6 +15,7 @@ const redis = new Redis({
 });
 
 const KILL_SWITCH_KEY = 'agent:killswitch';
+const KILL_SWITCH_TTL_MS = 15_000;
 
 // Sliding-window limiter on the shared client; each route passes its own prefix and window.
 // `fixed` aligns windows to the clock (a '1 d' window resets at UTC midnight).
@@ -34,8 +37,7 @@ export function createRateLimiter(
   });
 }
 
-// One GET; fails OPEN (reads as unset) so a Redis outage can't take chat down.
-export async function readKillSwitch(): Promise<unknown> {
+async function fetchKillSwitch(): Promise<unknown> {
   try {
     return await redis.get(KILL_SWITCH_KEY);
   } catch (err) {
@@ -44,15 +46,36 @@ export async function readKillSwitch(): Promise<unknown> {
   }
 }
 
-// Fails OPEN on infrastructure errors: throttling is a guard, not a dependency.
+let killSwitchCache: { value: Promise<unknown>; expiresAt: number } | undefined;
+
+// Fails OPEN (reads as unset) so a Redis outage can't take chat down. Failures are cached
+// too, so an outage isn't hammered.
+export function readKillSwitch(): Promise<unknown> {
+  if (killSwitchCache && Date.now() < killSwitchCache.expiresAt) {
+    return killSwitchCache.value;
+  }
+  // Never expires while pending, so concurrent callers share the read.
+  const entry = { value: fetchKillSwitch(), expiresAt: Infinity };
+  killSwitchCache = entry;
+  void entry.value.then(() => {
+    entry.expiresAt = Date.now() + KILL_SWITCH_TTL_MS;
+  });
+  return entry.value;
+}
+
+// Fails OPEN on infrastructure errors, or falls back to the in-memory backup when given one.
 export async function safeLimit(
   limiter: Ratelimit,
   key: string,
-): Promise<Awaited<ReturnType<Ratelimit['limit']>> | null> {
+  backup?: MemoryLimiter,
+): Promise<LimitOutcome | null> {
   try {
-    return await limiter.limit(key);
+    const result = await limiter.limit(key);
+    // Upstash reports a Redis timeout as a success instead of throwing.
+    if (backup && result.reason === 'timeout') return backup.limit(key);
+    return result;
   } catch (err) {
     console.error('[ratelimit] limit check failed — failing open:', err);
-    return null;
+    return backup ? backup.limit(key) : null;
   }
 }

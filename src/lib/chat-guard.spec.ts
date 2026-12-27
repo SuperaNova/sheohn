@@ -2,6 +2,7 @@ import { describe, expect, test, vi } from 'vitest';
 import {
   chatErrorNotice,
   decideChatAdmission,
+  decideChatEntry,
   isKillSwitchOn,
   isLoopbackAddress,
   rejectionReasonFromError,
@@ -23,12 +24,21 @@ const fail: LimitOutcome = {
   reset: NOW + 30_500,
 };
 
-function checks(
-  overrides: Partial<Parameters<typeof decideChatAdmission>[0]> = {},
+function entryChecks(
+  overrides: Partial<Parameters<typeof decideChatEntry>[0]> = {},
 ) {
   return {
     readKillSwitch: vi.fn(async () => null as unknown),
     limitIp: vi.fn(async () => pass as LimitOutcome | null),
+    now: () => NOW,
+    ...overrides,
+  };
+}
+
+function checks(
+  overrides: Partial<Parameters<typeof decideChatAdmission>[0]> = {},
+) {
+  return {
     limitIpDaily: vi.fn(async () => pass as LimitOutcome | null),
     limitGlobal: vi.fn(async () => pass as LimitOutcome | null),
     limitDaily: vi.fn(async () => pass as LimitOutcome | null),
@@ -37,35 +47,65 @@ function checks(
   };
 }
 
-describe('decideChatAdmission', () => {
-  test('admits when every guard passes', async () => {
-    expect(await decideChatAdmission(checks())).toEqual({ admit: true });
+describe('decideChatEntry', () => {
+  test('admits when both guards pass', async () => {
+    expect(await decideChatEntry(entryChecks())).toEqual({ admit: true });
   });
 
-  test('kill switch wins and skips every limiter', async () => {
-    const c = checks({ readKillSwitch: vi.fn(async () => '1') });
-    expect(await decideChatAdmission(c)).toEqual({
+  test('kill switch wins and skips the limiter', async () => {
+    const c = entryChecks({ readKillSwitch: vi.fn(async () => '1') });
+    expect(await decideChatEntry(c)).toEqual({
       admit: false,
       reason: 'offline',
       status: 503,
     });
     expect(c.limitIp).not.toHaveBeenCalled();
-    expect(c.limitIpDaily).not.toHaveBeenCalled();
-    expect(c.limitGlobal).not.toHaveBeenCalled();
-    expect(c.limitDaily).not.toHaveBeenCalled();
   });
 
-  test('per-IP rejection is a 429 with the limit outcome and skips later guards', async () => {
-    const c = checks({ limitIp: vi.fn(async () => fail) });
-    expect(await decideChatAdmission(c)).toEqual({
+  test('per-IP rejection is a 429 with the limit outcome', async () => {
+    const c = entryChecks({ limitIp: vi.fn(async () => fail) });
+    expect(await decideChatEntry(c)).toEqual({
       admit: false,
       reason: 'rate_limited',
       status: 429,
       retryAfterSeconds: 31,
       ipLimit: fail,
     });
-    expect(c.limitGlobal).not.toHaveBeenCalled();
-    expect(c.limitDaily).not.toHaveBeenCalled();
+  });
+
+  test('a limiter failing open admits the request', async () => {
+    const c = entryChecks({ limitIp: vi.fn(async () => null) });
+    expect(await decideChatEntry(c)).toEqual({ admit: true });
+  });
+
+  test('retry-after never drops below one second', async () => {
+    const c = entryChecks({
+      limitIp: vi.fn(async () => ({ ...fail, reset: NOW - 5 })),
+    });
+    expect(await decideChatEntry(c)).toMatchObject({ retryAfterSeconds: 1 });
+  });
+});
+
+describe('decideChatAdmission', () => {
+  test('admits when every guard passes', async () => {
+    expect(await decideChatAdmission(checks())).toEqual({ admit: true });
+  });
+
+  test('runs the daily cap, then the global and daily call limits', async () => {
+    const order: string[] = [];
+    const record = (name: string) =>
+      vi.fn(async () => {
+        order.push(name);
+        return pass as LimitOutcome | null;
+      });
+    await decideChatAdmission(
+      checks({
+        limitIpDaily: record('ipDaily'),
+        limitGlobal: record('global'),
+        limitDaily: record('daily'),
+      }),
+    );
+    expect(order).toEqual(['ipDaily', 'global', 'daily']);
   });
 
   test('per-IP daily cap is a 429 quota with the limit outcome and skips global guards', async () => {
@@ -79,12 +119,6 @@ describe('decideChatAdmission', () => {
     });
     expect(c.limitGlobal).not.toHaveBeenCalled();
     expect(c.limitDaily).not.toHaveBeenCalled();
-  });
-
-  test('per-IP daily cap is only checked after the per-minute limit', async () => {
-    const c = checks({ limitIp: vi.fn(async () => fail) });
-    await decideChatAdmission(c);
-    expect(c.limitIpDaily).not.toHaveBeenCalled();
   });
 
   test('per-IP daily cap failing open admits the request', async () => {
@@ -114,21 +148,11 @@ describe('decideChatAdmission', () => {
 
   test('every guard failing open admits the request', async () => {
     const c = checks({
-      limitIp: vi.fn(async () => null),
       limitIpDaily: vi.fn(async () => null),
       limitGlobal: vi.fn(async () => null),
       limitDaily: vi.fn(async () => null),
     });
     expect(await decideChatAdmission(c)).toEqual({ admit: true });
-  });
-
-  test('retry-after never drops below one second', async () => {
-    const c = checks({
-      limitIp: vi.fn(async () => ({ ...fail, reset: NOW - 5 })),
-    });
-    expect(await decideChatAdmission(c)).toMatchObject({
-      retryAfterSeconds: 1,
-    });
   });
 });
 

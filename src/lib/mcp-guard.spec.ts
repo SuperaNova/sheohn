@@ -110,16 +110,35 @@ describe('decideMcpAdmission', () => {
     expect(result).toMatchObject({ admit: false, status: 415 });
   });
 
-  test('rejects an oversized body with 413 before the limiter', async () => {
-    const c = checks({
-      readBody: vi.fn(async () => 'x'.repeat(MCP_MAX_BODY_BYTES + 1)),
-    });
+  test('rejects a body the reader refused as over the cap with 413', async () => {
+    const c = checks({ readBody: vi.fn(async () => null) });
     expect(await decideMcpAdmission(goodRequest, c)).toEqual({
       admit: false,
       reason: 'payload_too_large',
       status: 413,
     });
-    expect(c.limitIp).not.toHaveBeenCalled();
+  });
+
+  test('checks the kill switch, then the limiter, then reads the body', async () => {
+    const order: string[] = [];
+    await decideMcpAdmission(
+      goodRequest,
+      checks({
+        readKillSwitch: vi.fn(async () => {
+          order.push('killswitch');
+          return null;
+        }),
+        limitIp: vi.fn(async () => {
+          order.push('limit');
+          return pass;
+        }),
+        readBody: vi.fn(async () => {
+          order.push('body');
+          return '{}';
+        }),
+      }),
+    );
+    expect(order).toEqual(['killswitch', 'limit', 'body']);
   });
 
   test('rejects a declared content-length above the cap without reading the body', async () => {
@@ -134,23 +153,6 @@ describe('decideMcpAdmission', () => {
     expect(c.limitIp).not.toHaveBeenCalled();
   });
 
-  test('admits a body exactly at the cap', async () => {
-    const c = checks({
-      readBody: vi.fn(async () => 'x'.repeat(MCP_MAX_BODY_BYTES)),
-    });
-    expect((await decideMcpAdmission(goodRequest, c)).admit).toBe(true);
-  });
-
-  test('counts bytes, not characters, against the cap', async () => {
-    const c = checks({
-      readBody: vi.fn(async () => 'é'.repeat(MCP_MAX_BODY_BYTES / 2 + 1)),
-    });
-    expect(await decideMcpAdmission(goodRequest, c)).toMatchObject({
-      admit: false,
-      status: 413,
-    });
-  });
-
   test('rejects with 429 and a retry-after when the IP limiter fails', async () => {
     const c = checks({ limitIp: vi.fn(async () => fail) });
     expect(await decideMcpAdmission(goodRequest, c)).toEqual({
@@ -159,6 +161,7 @@ describe('decideMcpAdmission', () => {
       status: 429,
       retryAfterSeconds: 13,
     });
+    expect(c.readBody).not.toHaveBeenCalled();
   });
 
   test('fails open when the limiter is unavailable', async () => {
@@ -174,6 +177,7 @@ describe('decideMcpAdmission', () => {
       status: 503,
     });
     expect(c.limitIp).not.toHaveBeenCalled();
+    expect(c.readBody).not.toHaveBeenCalled();
   });
 
   test('rejects text/plain that mentions json', async () => {

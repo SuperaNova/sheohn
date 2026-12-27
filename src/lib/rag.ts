@@ -63,6 +63,8 @@ export interface RagQueryResult {
   query: string;
   facts: RagFact[];
   filteredOut: RagFact[];
+  /** Set when no search ran; tells the model why the result is empty. */
+  note?: string;
 }
 
 /**

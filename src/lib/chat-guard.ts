@@ -1,10 +1,13 @@
 // Pure admission logic for /api/chat; Redis and limiter I/O is injected so it stays testable.
 
-// Under Gemini's 15 RPM / 500 RPD free-tier limits, leaving headroom for scheduled evals.
+// Model calls, not requests: one chat can make several. Kept under Gemini's free-tier
+// 15 RPM / 500 RPD per model, leaving headroom for scheduled evals.
 export const CHAT_GLOBAL_PER_MINUTE = 12;
 export const CHAT_DAILY_BUDGET = 400;
 // One IP must not be able to drain the shared daily budget.
 export const CHAT_IP_DAILY_BUDGET = 40;
+// Held in memory per instance; the daily cap above is the cross-instance bound.
+export const CHAT_IP_PER_MINUTE = 10;
 
 const CHAT_REJECTION_REASONS = [
   'rate_limited',
@@ -49,16 +52,13 @@ export function isLoopbackAddress(ip: string): boolean {
   return /^(::ffff:)?127(\.\d{1,3}){3}$/i.test(ip) || ip === '::1';
 }
 
-/**
- * Runs the guards in order and stops at the first rejection, so a rejected request never
- * spends a later guard's budget. A null result means the check failed open.
- */
-export async function decideChatAdmission(checks: {
+// Both phases run their guards in order and stop at the first rejection, so a rejected
+// request never spends a later guard's budget. A null result means the check failed open.
+
+/** Cheap guards that run before the request body is read. */
+export async function decideChatEntry(checks: {
   readKillSwitch: () => Promise<unknown>;
   limitIp: () => Promise<LimitOutcome | null>;
-  limitIpDaily: () => Promise<LimitOutcome | null>;
-  limitGlobal: () => Promise<LimitOutcome | null>;
-  limitDaily: () => Promise<LimitOutcome | null>;
   now?: () => number;
 }): Promise<ChatAdmission> {
   const nowMs = (checks.now ?? Date.now)();
@@ -77,6 +77,18 @@ export async function decideChatAdmission(checks: {
       ipLimit,
     };
   }
+
+  return { admit: true };
+}
+
+/** Guards that spend Redis budgets, so they only run for a well-formed body. */
+export async function decideChatAdmission(checks: {
+  limitIpDaily: () => Promise<LimitOutcome | null>;
+  limitGlobal: () => Promise<LimitOutcome | null>;
+  limitDaily: () => Promise<LimitOutcome | null>;
+  now?: () => number;
+}): Promise<ChatAdmission> {
+  const nowMs = (checks.now ?? Date.now)();
 
   const ipDailyLimit = await checks.limitIpDaily();
   if (ipDailyLimit && !ipDailyLimit.success) {
