@@ -4,11 +4,11 @@ import type { APIRoute } from 'astro';
 import { getCollection } from 'astro:content';
 import { createRateLimiter, readKillSwitch, safeLimit } from '../lib/ratelimit';
 import { createMemoryLimiter } from '../lib/memory-limit';
-import { decideMcpAdmission } from '../lib/mcp-guard';
+import { MCP_MAX_BODY_BYTES, decideMcpAdmission } from '../lib/mcp-guard';
 import { createMcpServer } from '../lib/mcp-tools';
 import { isFactsCached, searchFacts } from '../lib/rag-search';
 import { recordMcpToolCall } from '../lib/agent-redis';
-import { rateLimitIdentity } from '../lib/request-guard';
+import { rateLimitIdentity, readBodyCapped } from '../lib/request-guard';
 
 /**
  * Public read-only MCP server (/mcp). Stateless Streamable HTTP: a fresh server and
@@ -57,7 +57,6 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
     },
     {
       isDev: import.meta.env.DEV,
-      readBody: () => request.text(),
       limitIp: async () => {
         const burst = ipBurstLimiter.limit(ip);
         return burst.success
@@ -65,6 +64,7 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
           : burst;
       },
       readKillSwitch,
+      readBody: () => readBodyCapped(request, MCP_MAX_BODY_BYTES),
     },
   );
 
