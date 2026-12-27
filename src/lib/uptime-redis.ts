@@ -14,7 +14,10 @@ const redis = new Redis({
 });
 
 /** Newest-first recent pings; returns [] on any Redis error so /status shows its empty state. */
-export async function getRecentPings(limit = 150): Promise<PingEntry[]> {
+export async function getRecentPings(
+  limit = 150,
+  onError?: () => void,
+): Promise<PingEntry[]> {
   try {
     const raw = await redis.lrange<unknown>(PINGS_KEY, 0, limit - 1);
     return raw
@@ -22,6 +25,7 @@ export async function getRecentPings(limit = 150): Promise<PingEntry[]> {
       .filter((entry): entry is PingEntry => entry !== null);
   } catch (err) {
     console.error('[uptime-redis] getRecentPings failed — failing open:', err);
+    onError?.();
     return [];
   }
 }

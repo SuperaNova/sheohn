@@ -1,17 +1,15 @@
 ---
-// SSR: each route's stats are a live Redis read at request time. getRouteStats
-// and getAgentStats fail open internally, so an unreachable/empty Redis renders empty states
-// instead of a 500.
+// SSR from a cached Redis snapshot. The underlying reads fail open, so an unreachable or
+// empty Redis renders empty states instead of a 500.
 export const prerender = false;
 
 import BaseLayout from '../layouts/BaseLayout.astro';
 import SectionReveal from '../components/ui/SectionReveal.svelte';
 import { getCollection } from 'astro:content';
 import { buildKnownRoutes, STATIC_ROUTES } from '../lib/rum-routes';
-import { getRouteStats, type RouteStats } from '../lib/rum-redis';
-import { getAgentStats, getMcpToolCounts } from '../lib/agent-redis';
+import { getStatsSnapshot } from '../lib/page-snapshots';
 
-// Served from the edge for a minute: each render costs hundreds of Redis commands.
+// Served from the edge for a minute; query strings skip this, so the reads are snapshotted too.
 Astro.response.headers.set(
   'Cache-Control',
   'public, s-maxage=60, stale-while-revalidate=300',
@@ -25,15 +23,9 @@ try {
   console.error('[stats] failed to resolve known routes:', err);
 }
 
-const routeStats: { route: string; stats: RouteStats }[] = await Promise.all(
-  knownRoutes.map(async (route) => ({
-    route,
-    stats: await getRouteStats(route),
-  })),
-);
-
-const agentStats = await getAgentStats();
-const mcpToolCounts = Object.entries(await getMcpToolCounts()).sort(
+const snapshot = await getStatsSnapshot(knownRoutes);
+const { routeStats, agentStats } = snapshot;
+const mcpToolCounts = Object.entries(snapshot.mcpToolCounts).sort(
   (a, b) => b[1] - a[1],
 );
 
