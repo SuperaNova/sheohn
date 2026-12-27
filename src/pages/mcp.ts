@@ -3,6 +3,7 @@ import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/
 import type { APIRoute } from 'astro';
 import { getCollection } from 'astro:content';
 import { createRateLimiter, readKillSwitch, safeLimit } from '../lib/ratelimit';
+import { createMemoryLimiter } from '../lib/memory-limit';
 import { decideMcpAdmission } from '../lib/mcp-guard';
 import { createMcpServer } from '../lib/mcp-tools';
 import { isFactsCached, searchFacts } from '../lib/rag-search';
@@ -15,7 +16,14 @@ import { rateLimitIdentity } from '../lib/request-guard';
  */
 export const prerender = false;
 
-const ipRatelimit = createRateLimiter('ratelimit_mcp', 30, '1 m');
+// The in-memory burst check runs first, so a flood costs no Redis commands.
+const ipBurstLimiter = createMemoryLimiter(30, 60_000);
+const ipDailyRatelimit = createRateLimiter(
+  'ratelimit_mcp_daily',
+  500,
+  '1 d',
+  'fixed',
+);
 // Each search cache miss costs a Gemini embedding call, so search gets its own budgets.
 const searchIpRatelimit = createRateLimiter('ratelimit_mcp_search', 10, '1 m');
 const searchDailyRatelimit = createRateLimiter(
@@ -50,7 +58,12 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
     {
       isDev: import.meta.env.DEV,
       readBody: () => request.text(),
-      limitIp: () => safeLimit(ipRatelimit, `ratelimit_mcp_${ip}`),
+      limitIp: async () => {
+        const burst = ipBurstLimiter.limit(ip);
+        return burst.success
+          ? safeLimit(ipDailyRatelimit, `ratelimit_mcp_${ip}`)
+          : burst;
+      },
       readKillSwitch,
     },
   );
