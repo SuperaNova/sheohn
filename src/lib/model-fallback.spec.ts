@@ -285,6 +285,63 @@ describe('withModelFallbacks', () => {
     expect(fallback.doStream).not.toHaveBeenCalled();
   });
 
+  describe('onModelCall', () => {
+    const okStream = async () => ({ stream: streamOf([textPart('a')]) });
+    const failing = async () => {
+      throw new Error('down');
+    };
+
+    test('reports the primary before calling it', async () => {
+      const order: string[] = [];
+      const primary = mockModel('primary', async () => {
+        order.push('attempt');
+        return okStream();
+      });
+      const model = withModelFallbacks(
+        [primary, mockModel('fallback', okStream)],
+        {
+          firstChunkTimeoutMs: 6000,
+          onModelCall: (modelId) => order.push(modelId),
+        },
+      );
+
+      await model.doStream(callOptions());
+
+      expect(order).toEqual(['primary', 'attempt']);
+    });
+
+    test('reports every attempt, then only the model later steps resume at', async () => {
+      const onModelCall = vi.fn();
+      const model = withModelFallbacks(
+        [mockModel('a', failing), mockModel('b', okStream)],
+        { firstChunkTimeoutMs: 6000, onModelCall },
+      );
+
+      await model.doStream(callOptions());
+      await model.doStream(callOptions());
+
+      expect(onModelCall.mock.calls).toEqual([['a'], ['b'], ['b']]);
+    });
+
+    test('reports each doGenerate attempt, including the last model', async () => {
+      const onModelCall = vi.fn();
+      const a = mockModel('a', okStream);
+      const b = mockModel('b', okStream);
+      vi.mocked(a.doGenerate).mockRejectedValue(new Error('a down'));
+      vi.mocked(b.doGenerate).mockResolvedValue(
+        {} as Awaited<ReturnType<Model['doGenerate']>>,
+      );
+      const model = withModelFallbacks([a, b], {
+        firstChunkTimeoutMs: 6000,
+        onModelCall,
+      });
+
+      await model.doGenerate({ prompt: [] });
+
+      expect(onModelCall.mock.calls).toEqual([['a'], ['b']]);
+    });
+  });
+
   describe('three-model chain', () => {
     const okStream = (text: string) => async () => ({
       stream: streamOf([textPart(text)]),
