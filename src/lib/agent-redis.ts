@@ -150,7 +150,7 @@ export async function recordAgentModelFallback(
 }
 
 /** Merges all metrics over the trailing STATS_WINDOW_DAYS; fails open to zeroed stats. */
-export async function getAgentStats(): Promise<AgentStats> {
+export async function getAgentStats(onError?: () => void): Promise<AgentStats> {
   try {
     const dates = recentDates(STATS_WINDOW_DAYS);
     const pipeline = redis.pipeline();
@@ -236,6 +236,7 @@ export async function getAgentStats(): Promise<AgentStats> {
     });
   } catch (err) {
     console.error('[agent-redis] getAgentStats failed — failing open:', err);
+    onError?.();
     return EMPTY_AGENT_STATS;
   }
 }
@@ -259,7 +260,9 @@ export async function recordMcpToolCall(toolName: string): Promise<void> {
 }
 
 /** Per-tool MCP call counts over the trailing STATS_WINDOW_DAYS; fails open to empty. */
-export async function getMcpToolCounts(): Promise<Record<string, number>> {
+export async function getMcpToolCounts(
+  onError?: () => void,
+): Promise<Record<string, number>> {
   try {
     const pipeline = redis.pipeline();
     for (const date of recentDates(STATS_WINDOW_DAYS)) {
@@ -277,6 +280,7 @@ export async function getMcpToolCounts(): Promise<Record<string, number>> {
     return counts;
   } catch (err) {
     console.error('[agent-redis] getMcpToolCounts failed — failing open:', err);
+    onError?.();
     return {};
   }
 }

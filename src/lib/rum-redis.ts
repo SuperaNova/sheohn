@@ -112,7 +112,10 @@ function metricBuckets(
  * size. Fails open — returns zeroed-out stats — so /stats never 500s on an
  * unreachable or empty Redis.
  */
-export async function getRouteStats(route: string): Promise<RouteStats> {
+export async function getRouteStats(
+  route: string,
+  onError?: () => void,
+): Promise<RouteStats> {
   try {
     const dates = recentDates(STATS_WINDOW_DAYS);
     const pipeline = redis.pipeline();
@@ -145,6 +148,7 @@ export async function getRouteStats(route: string): Promise<RouteStats> {
     };
   } catch (err) {
     console.error('[rum-redis] getRouteStats failed — failing open:', err);
+    onError?.();
     return EMPTY_STATS;
   }
 }

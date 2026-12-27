@@ -46,23 +46,23 @@ describe('POST /api/csp-report', () => {
   test('checks the per-IP limiter before the global one', async () => {
     await post(validReport);
     expect(calls).toEqual([
-      'ratelimit_csp_report',
-      'ratelimit_csp_report_global',
+      'ratelimit_csp_report_daily',
+      'ratelimit_csp_report_global_daily',
     ]);
   });
 
   test('429s on the global limiter without recording anything', async () => {
-    limitResults['ratelimit_csp_report_global'] = { success: false };
+    limitResults['ratelimit_csp_report_global_daily'] = { success: false };
     const response = await post(validReport);
     expect(response.status).toBe(429);
     expect(recordViolation).not.toHaveBeenCalled();
   });
 
   test('does not spend the global budget when the per-IP limiter rejects', async () => {
-    limitResults['ratelimit_csp_report'] = { success: false };
+    limitResults['ratelimit_csp_report_daily'] = { success: false };
     const response = await post(validReport);
     expect(response.status).toBe(429);
-    expect(calls).toEqual(['ratelimit_csp_report']);
+    expect(calls).toEqual(['ratelimit_csp_report_daily']);
   });
 
   test('204s a foreign-host report without recording it', async () => {

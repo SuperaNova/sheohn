@@ -46,14 +46,17 @@ beforeEach(() => {
 describe('POST /api/vitals', () => {
   test('checks the per-IP limiter before the global one', async () => {
     await post({ route: '/', metric: 'lcp', value: 1000 });
-    expect(calls).toEqual(['ratelimit_vitals_ip', 'ratelimit_vitals']);
+    expect(calls).toEqual([
+      'ratelimit_vitals_ip_daily',
+      'ratelimit_vitals_daily',
+    ]);
   });
 
   test('429s on the per-IP limiter without spending the global budget', async () => {
-    limitResults['ratelimit_vitals_ip'] = { success: false };
+    limitResults['ratelimit_vitals_ip_daily'] = { success: false };
     const response = await post({ route: '/', metric: 'lcp', value: 1000 });
     expect(response.status).toBe(429);
-    expect(calls).toEqual(['ratelimit_vitals_ip']);
+    expect(calls).toEqual(['ratelimit_vitals_ip_daily']);
   });
 
   test.each([
