@@ -19,12 +19,17 @@ const ALLOWED_CONTENT_TYPES = [
   'application/reports+json',
 ];
 
-// Dedup collapses repeated violations into one Redis entry; this still bounds request volume.
-const ratelimit = createRateLimiter('ratelimit_csp_report', 20, '10 s');
+// Long fixed windows: once blocked, Upstash's in-process cache answers without Redis until reset.
+const ratelimit = createRateLimiter(
+  'ratelimit_csp_report_daily',
+  20,
+  '1 d',
+  'fixed',
+);
 const globalRatelimit = createRateLimiter(
-  'ratelimit_csp_report_global',
-  60,
-  '1 m',
+  'ratelimit_csp_report_global_daily',
+  100,
+  '1 d',
   'fixed',
 );
 

@@ -8,7 +8,7 @@ export interface NormalizedViolation {
 
 const UNKNOWN = 'unknown';
 // Each stored violation costs several Redis commands, so one report may write only a few.
-export const MAX_VIOLATIONS_PER_REPORT = 5;
+export const MAX_VIOLATIONS_PER_REPORT = 2;
 const MAX_BLOCKED_ORIGIN_CHARS = 200;
 
 export const ALLOWED_REPORT_HOSTS: readonly string[] = [
