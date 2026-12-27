@@ -59,6 +59,7 @@ vi.mock('astro:content', () => ({
   getEntry: async () => ({ data: { updated: '2026-01-01' } }),
 }));
 
+import type { LanguageModelV3 } from './model-fallback';
 import { POST } from '../pages/api/chat';
 
 // The per-IP limiter lives in the module, so each test gets its own address.
@@ -169,14 +170,14 @@ describe('POST /api/chat', () => {
     expect(calls).toEqual([
       'killswitch',
       'ratelimit_chat_ip_daily',
-      'ratelimit_chat_global',
-      'ratelimit_chat_daily',
+      'ratelimit_chat_calls',
+      'ratelimit_chat_calls_daily',
     ]);
     expect(recordAgentRequest.mock.calls).toEqual([[]]);
   });
 
   test('an admission rejection is recorded once, with its reason', async () => {
-    rejecting.add('ratelimit_chat_global');
+    rejecting.add('ratelimit_chat_calls');
     const response = await post(validBody);
     expect(response.status).toBe(503);
     expect(recordAgentRequest.mock.calls).toEqual([['busy']]);
@@ -197,5 +198,29 @@ describe('POST /api/chat', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('POST /api/chat tool loop', () => {
+  interface StreamOptions {
+    model: LanguageModelV3;
+  }
+
+  async function start(): Promise<StreamOptions> {
+    await post(validBody);
+    calls.length = 0;
+    return streamOptions.mock.lastCall![0] as StreamOptions;
+  }
+
+  test('charges both call limits for every model call after the first', async () => {
+    const { model } = await start();
+
+    await model.doGenerate({ prompt: [] });
+    expect(calls).toEqual([]);
+
+    await model.doGenerate({ prompt: [] });
+    await model.doGenerate({ prompt: [] });
+    const charge = ['ratelimit_chat_calls', 'ratelimit_chat_calls_daily'];
+    expect(calls).toEqual([...charge, ...charge]);
   });
 });

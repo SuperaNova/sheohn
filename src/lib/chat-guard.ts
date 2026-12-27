@@ -1,6 +1,7 @@
 // Pure admission logic for /api/chat; Redis and limiter I/O is injected so it stays testable.
 
-// Under Gemini's 15 RPM / 500 RPD free-tier limits, leaving headroom for scheduled evals.
+// Model calls, not requests: one chat can make several. Kept under Gemini's free-tier
+// 15 RPM / 500 RPD per model, leaving headroom for scheduled evals.
 export const CHAT_GLOBAL_PER_MINUTE = 12;
 export const CHAT_DAILY_BUDGET = 400;
 // One IP must not be able to drain the shared daily budget.
