@@ -66,7 +66,7 @@
       w: 200,
       h: 64,
       detail:
-        "createRateLimiter('ratelimit_chat', 10, '1 m') caps /api/chat at 10 requests/minute per client IP on a sliding window. safeLimit() fails open: if Upstash Redis itself is unreachable, the request proceeds rather than 500ing — throttling is a guard, not a dependency.",
+        "createRateLimiter('ratelimit_chat', 10, '1 m') caps /api/chat at 10 requests/minute per client IP on a sliding window. If Upstash Redis itself is unreachable, safeLimit() falls back to an in-memory limit per instance rather than 500ing — throttling is a guard, not a dependency.",
     },
   ];
 
