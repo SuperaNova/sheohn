@@ -1,18 +1,44 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 
 const calls: string[] = [];
+const rejecting = new Set<string>();
 
 vi.mock('./ratelimit', () => ({
   createRateLimiter: (prefix: string) => ({ prefix }),
   safeLimit: async (limiter: { prefix: string }) => {
     calls.push(limiter.prefix);
-    return { success: false, limit: 1, remaining: 0, reset: Date.now() };
+    const success = !rejecting.has(limiter.prefix);
+    return { success, limit: 1, remaining: 0, reset: Date.now() };
   },
   readKillSwitch: async () => {
     calls.push('killswitch');
     return null;
   },
 }));
+
+const streamOptions = vi.hoisted(() => vi.fn());
+vi.mock('ai', async () => ({
+  ...(await vi.importActual<typeof import('ai')>('ai')),
+  streamText: (options: unknown) => {
+    streamOptions(options);
+    return { toUIMessageStreamResponse: () => new Response('ok') };
+  },
+}));
+
+vi.mock('@ai-sdk/google', () => ({
+  createGoogleGenerativeAI: () => (modelId: string) => ({
+    specificationVersion: 'v3',
+    provider: 'mock',
+    modelId,
+    supportedUrls: {},
+    doGenerate: async () => ({}),
+  }),
+}));
+
+const searchFacts = vi.hoisted(() =>
+  vi.fn(async (query: string) => ({ query, facts: [], filteredOut: [] })),
+);
+vi.mock('./rag-search', () => ({ searchFacts }));
 
 const recordAgentRequest = vi.hoisted(() =>
   vi.fn<(reason?: string) => Promise<void>>(async () => {}),
@@ -35,6 +61,10 @@ vi.mock('astro:content', () => ({
 
 import { POST } from '../pages/api/chat';
 
+// The per-IP limiter lives in the module, so each test gets its own address.
+let ipCount = 0;
+let clientAddress = '';
+
 function post(
   body: string,
   headers: Record<string, string> = { 'content-type': 'application/json' },
@@ -44,7 +74,7 @@ function post(
     headers,
     body,
   });
-  return POST({ request, clientAddress: '203.0.113.9' } as never);
+  return POST({ request, clientAddress } as never);
 }
 
 const validBody = JSON.stringify({
@@ -53,6 +83,10 @@ const validBody = JSON.stringify({
 
 beforeEach(() => {
   calls.length = 0;
+  rejecting.clear();
+  searchFacts.mockClear();
+  recordAgentRequest.mockClear();
+  clientAddress = `203.0.113.${++ipCount}`;
 });
 
 describe('POST /api/chat', () => {
@@ -76,13 +110,15 @@ describe('POST /api/chat', () => {
   test('400s invalid JSON before spending any budget', async () => {
     const response = await post('{not json');
     expect(response.status).toBe(400);
-    expect(calls).toEqual([]);
+    expect(calls).toEqual(['killswitch']);
+    expect(recordAgentRequest).not.toHaveBeenCalled();
   });
 
   test('400s a body that fails the schema before spending any budget', async () => {
     const response = await post(JSON.stringify({}));
     expect(response.status).toBe(400);
-    expect(calls).toEqual([]);
+    expect(calls).toEqual(['killswitch']);
+    expect(recordAgentRequest).not.toHaveBeenCalled();
   });
 
   test('400s a history with no text before spending any budget', async () => {
@@ -103,25 +139,59 @@ describe('POST /api/chat', () => {
       }),
     );
     expect(response.status).toBe(400);
-    expect(calls).toEqual([]);
+    expect(calls).toEqual(['killswitch']);
+    expect(recordAgentRequest).not.toHaveBeenCalled();
   });
 
-  test('a valid request reaches admission', async () => {
-    const response = await post(validBody);
+  test('an over-limit IP gets 429 without its body being read or Redis asked', async () => {
+    for (let i = 0; i < 10; i++) await post('{not json');
+    calls.length = 0;
+    const request = new Request('http://localhost/api/chat', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: validBody,
+    });
+
+    const response = await POST({ request, clientAddress } as never);
+
     expect(response.status).toBe(429);
-    expect(calls).toEqual(['killswitch', 'ratelimit_chat']);
+    expect(response.headers.get('X-RateLimit-Limit')).toBe('10');
+    expect(response.headers.get('Retry-After')).not.toBeNull();
+    expect(await response.json()).toMatchObject({ reason: 'rate_limited' });
+    expect(request.bodyUsed).toBe(false);
+    expect(calls).toEqual(['killswitch']);
+    expect(recordAgentRequest.mock.calls).toEqual([['rate_limited']]);
   });
 
-  test('records at most 30 rejections a minute', async () => {
+  test('a valid request passes both phases and is recorded once', async () => {
+    const response = await post(validBody);
+    expect(response.status).toBe(200);
+    expect(calls).toEqual([
+      'killswitch',
+      'ratelimit_chat_ip_daily',
+      'ratelimit_chat_global',
+      'ratelimit_chat_daily',
+    ]);
+    expect(recordAgentRequest.mock.calls).toEqual([[]]);
+  });
+
+  test('an admission rejection is recorded once, with its reason', async () => {
+    rejecting.add('ratelimit_chat_global');
+    const response = await post(validBody);
+    expect(response.status).toBe(503);
+    expect(recordAgentRequest.mock.calls).toEqual([['busy']]);
+  });
+
+  test('records at most 30 rejections an hour', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     try {
       vi.setSystemTime(new Date('2030-01-01T00:00:00Z'));
-      recordAgentRequest.mockClear();
+      rejecting.add('ratelimit_chat_ip_daily');
       for (let i = 0; i < 35; i++) await post(validBody);
       expect(recordAgentRequest).toHaveBeenCalledTimes(30);
       expect(recordAgentRequest).toHaveBeenLastCalledWith('rate_limited');
 
-      vi.setSystemTime(new Date('2030-01-01T00:01:00Z'));
+      vi.setSystemTime(new Date('2030-01-01T01:00:00Z'));
       await post(validBody);
       expect(recordAgentRequest).toHaveBeenCalledTimes(31);
     } finally {
