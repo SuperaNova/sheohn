@@ -120,7 +120,9 @@ SET agent:killswitch 1   # chat returns 503 "offline"; the shell still works
 DEL agent:killswitch     # back online
 ```
 
-Any value except empty, `0` or `false` turns it on. A Redis outage reads as "off", so the switch can never take chat down by itself.
+Any value except empty, `0` or `false` turns it on. Each instance caches the value for 15 s, so a change takes up to 15 s to apply. A Redis outage reads as "off", so the switch can never take chat down by itself.
+
+If Redis errors, `/api/chat` and `/api/contact` fall back to in-memory limits with the same counts and windows. They are per instance, so they are weaker than the Redis limits.
 
 After the switch, chat applies a per-IP limit (10/min), a per-IP daily cap that rejects with 429 "quota", then two shared guards that reject with 503 "busy". The constants live in `src/lib/chat-guard.ts` and sit under Gemini's free-tier 15 RPM / 500 RPD:
 
@@ -155,7 +157,7 @@ Or add it to any client's MCP config:
 }
 ```
 
-Requests are checked in order by `src/lib/mcp-guard.ts`: `Origin` allowlist, JSON content type, 16 KB body cap, a 30/min per-IP limit, then the chat kill switch above (503 "offline"). `search_facts` has its own limits (10/min per IP, 300/day overall) because each cache miss costs a Gemini embedding call. See [MCP_THREAT_MODEL.md](./MCP_THREAT_MODEL.md).
+Requests are checked in order by `src/lib/mcp-guard.ts`: `Origin` allowlist, JSON content type, 16 KB body cap, the chat kill switch above (503 "offline"), then per-IP limits: 30/min held in memory per instance, and 500/day in Redis. `search_facts` has its own limits (10/min per IP, 300/day overall) because each cache miss costs a Gemini embedding call. See [MCP_THREAT_MODEL.md](./MCP_THREAT_MODEL.md).
 
 ## Project layout
 
