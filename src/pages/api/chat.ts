@@ -9,6 +9,7 @@ import {
   readKillSwitch,
   safeLimit,
 } from '../../lib/ratelimit';
+import { createMemoryLimiter } from '../../lib/memory-limit';
 import {
   CHAT_DAILY_BUDGET,
   CHAT_GLOBAL_PER_MINUTE,
@@ -64,7 +65,15 @@ import { withModelFallbacks } from '../../lib/model-fallback';
  */
 export const prerender = false;
 
-const ratelimit = createRateLimiter('ratelimit_chat', 10, '1 m');
+const MINUTE_MS = 60_000;
+const DAY_MS = 24 * 60 * MINUTE_MS;
+const CHAT_IP_PER_MINUTE = 10;
+
+const ratelimit = createRateLimiter(
+  'ratelimit_chat',
+  CHAT_IP_PER_MINUTE,
+  '1 m',
+);
 const ipDailyRatelimit = createRateLimiter(
   'ratelimit_chat_ip_daily',
   CHAT_IP_DAILY_BUDGET,
@@ -82,6 +91,14 @@ const dailyRatelimit = createRateLimiter(
   '1 d',
   'fixed',
 );
+
+// Used only while Redis is erroring.
+const ipBackup = createMemoryLimiter(CHAT_IP_PER_MINUTE, MINUTE_MS);
+const ipDailyBackup = createMemoryLimiter(CHAT_IP_DAILY_BUDGET, DAY_MS);
+const globalBackup = createMemoryLimiter(CHAT_GLOBAL_PER_MINUTE, MINUTE_MS);
+const dailyBackup = createMemoryLimiter(CHAT_DAILY_BUDGET, DAY_MS);
+// Caps the Redis writes that rejected requests can cause.
+const rejectionTelemetry = createMemoryLimiter(30, MINUTE_MS);
 
 // Explicitly pass the API key; Astro SSR may not expose process.env to the SDK auto-detector
 const google = createGoogleGenerativeAI({
@@ -182,16 +199,21 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
   const ipIdentity = rateLimitIdentity(ip);
   const admission = await decideChatAdmission({
     readKillSwitch,
-    limitIp: () => safeLimit(ratelimit, `ratelimit_chat_${ipIdentity}`),
+    limitIp: () =>
+      safeLimit(ratelimit, `ratelimit_chat_${ipIdentity}`, ipBackup),
     limitIpDaily:
       import.meta.env.DEV && isLoopbackAddress(ip)
         ? async () => null
-        : () => safeLimit(ipDailyRatelimit, ipIdentity),
-    limitGlobal: () => safeLimit(globalRatelimit, 'global'),
-    limitDaily: () => safeLimit(dailyRatelimit, 'global'),
+        : () => safeLimit(ipDailyRatelimit, ipIdentity, ipDailyBackup),
+    limitGlobal: () => safeLimit(globalRatelimit, 'global', globalBackup),
+    limitDaily: () => safeLimit(dailyRatelimit, 'global', dailyBackup),
   });
   // waitUntil keeps telemetry alive past the response without blocking it.
-  waitUntil(recordAgentRequest(admission.admit ? undefined : admission.reason));
+  if (admission.admit) {
+    waitUntil(recordAgentRequest());
+  } else if (rejectionTelemetry.limit('rejected').success) {
+    waitUntil(recordAgentRequest(admission.reason));
+  }
 
   if (!admission.admit) {
     const headers: Record<string, string> = {

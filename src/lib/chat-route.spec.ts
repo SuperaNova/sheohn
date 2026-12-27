@@ -14,10 +14,14 @@ vi.mock('./ratelimit', () => ({
   },
 }));
 
+const recordAgentRequest = vi.hoisted(() =>
+  vi.fn<(reason?: string) => Promise<void>>(async () => {}),
+);
+
 vi.mock('./agent-redis', () => ({
   recordAgentCacheEvent: async () => {},
   recordAgentModelFallback: async () => {},
-  recordAgentRequest: async () => {},
+  recordAgentRequest,
   recordAgentTurn: async () => {},
   recordGuardrailTrip: async () => {},
 }));
@@ -106,5 +110,22 @@ describe('POST /api/chat', () => {
     const response = await post(validBody);
     expect(response.status).toBe(429);
     expect(calls).toEqual(['killswitch', 'ratelimit_chat']);
+  });
+
+  test('records at most 30 rejections a minute', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2030-01-01T00:00:00Z'));
+      recordAgentRequest.mockClear();
+      for (let i = 0; i < 35; i++) await post(validBody);
+      expect(recordAgentRequest).toHaveBeenCalledTimes(30);
+      expect(recordAgentRequest).toHaveBeenLastCalledWith('rate_limited');
+
+      vi.setSystemTime(new Date('2030-01-01T00:01:00Z'));
+      await post(validBody);
+      expect(recordAgentRequest).toHaveBeenCalledTimes(31);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
