@@ -18,8 +18,9 @@ This repository uses a hybrid architecture blending **Astro's static site genera
 
 ```text
 .
-├── .github/workflows/    # 12 workflows: ci, eval, brain, mutation, visual, uptime, smoke,
-│                         #   bundle-size, codeql, scorecard, redteam, sync-dev
+├── .github/workflows/    # 13 workflows: ci, eval, brain, mutation, visual, uptime, smoke,
+│                         #   bundle-size, codeql, scorecard, redteam, sync-dev,
+│                         #   commit-data
 ├── data/                 # Committed history JSON: eval-history/, lighthouse-history/,
 │                         #   mutation-score.json — read by /status and the DEVELOPMENT.md badges
 ├── docs/                 # Project documentation (You are here)
@@ -116,4 +117,4 @@ Every push and PR runs `.github/workflows/ci.yml`, three jobs in parallel:
 
 `npm run preflight` runs the same checks (plus `test:e2e`) locally in one command for full CI parity before a big push; see `docs/TESTING.md`.
 
-The rest of the pipeline is split into single-purpose workflows (see the Directory Map above): `eval.yml` and `mutation.yml` run weekly and commit their history back to `data/`; `brain.yml` syncs the RAG vector store on every `my_facts.json` change; `visual.yml` compares screenshots on PRs and regenerates baselines on demand; `uptime.yml` pings production hourly; `bundle-size.yml` diffs bundle bytes on PRs.
+The rest of the pipeline is split into single-purpose workflows (see the Directory Map above): `eval.yml` and `mutation.yml` run weekly and commit their history back to `data/`; `brain.yml` syncs the RAG vector store on every `my_facts.json` change; `visual.yml` compares screenshots on PRs and regenerates baselines on demand; `uptime.yml` pings production hourly; `bundle-size.yml` diffs bundle bytes on PRs. Jobs that install npm packages and produce committed data have read-only repo access; they hand their JSON to `commit-data.yml`, which installs nothing and commits only the listed JSON files.
