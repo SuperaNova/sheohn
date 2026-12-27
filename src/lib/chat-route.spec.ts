@@ -60,6 +60,7 @@ vi.mock('astro:content', () => ({
 }));
 
 import type { LanguageModelV3 } from './model-fallback';
+import type { RagQueryResult } from './rag';
 import { POST } from '../pages/api/chat';
 
 // The per-IP limiter lives in the module, so each test gets its own address.
@@ -204,6 +205,13 @@ describe('POST /api/chat', () => {
 describe('POST /api/chat tool loop', () => {
   interface StreamOptions {
     model: LanguageModelV3;
+    stopWhen: (state: { steps: unknown[] }) => boolean;
+    prepareStep: (state: { stepNumber: number }) => unknown;
+    tools: {
+      query_jared_memory: {
+        execute: (input: { query: string }) => Promise<RagQueryResult>;
+      };
+    };
   }
 
   async function start(): Promise<StreamOptions> {
@@ -222,5 +230,27 @@ describe('POST /api/chat tool loop', () => {
     await model.doGenerate({ prompt: [] });
     const charge = ['ratelimit_chat_calls', 'ratelimit_chat_calls_daily'];
     expect(calls).toEqual([...charge, ...charge]);
+  });
+
+  test('stops after 3 steps and forces text on the last one', async () => {
+    const { stopWhen, prepareStep } = await start();
+
+    expect(stopWhen({ steps: [{}, {}] })).toBe(false);
+    expect(stopWhen({ steps: [{}, {}, {}] })).toBe(true);
+    expect(prepareStep({ stepNumber: 0 })).toBeUndefined();
+    expect(prepareStep({ stepNumber: 1 })).toBeUndefined();
+    expect(prepareStep({ stepNumber: 2 })).toEqual({ toolChoice: 'none' });
+  });
+
+  test('searches memory at most twice per request', async () => {
+    const { execute } = (await start()).tools.query_jared_memory;
+
+    await execute({ query: 'one' });
+    await execute({ query: 'two' });
+    const third = await execute({ query: 'three' });
+
+    expect(searchFacts).toHaveBeenCalledTimes(2);
+    expect(third).toMatchObject({ query: 'three', facts: [] });
+    expect(third.note).toMatch(/limit reached/);
   });
 });
