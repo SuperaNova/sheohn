@@ -13,9 +13,9 @@ import {
   parseAgentResponse,
 } from './parseAgentResponse';
 
-// ~5 req/min: tool-calling turns make several Gemini calls each, so this keeps
-// the run under the free-tier 15 RPM. workers: 1 makes the module-level flag meaningful.
-const THROTTLE_MS = 12_000;
+// Roughly 3-4 chats/min at up to 3 model calls each stays under the 12 calls/min limit.
+// workers: 1 makes the module-level flag meaningful.
+const THROTTLE_MS = 15_000;
 let isFirstCase = true;
 
 test.beforeEach(async () => {

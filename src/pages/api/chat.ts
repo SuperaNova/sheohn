@@ -59,7 +59,7 @@ import { withModelFallbacks } from '../../lib/model-fallback';
  * Architecture Flow:
  * 1. Entry: kill switch and in-memory per-IP limit, before the body is read.
  * 2. Validation and admission: strict Zod parsing, then the Redis per-IP daily cap and the
- *    shared limits.
+ *    shared model-call limits.
  * 3. LLM Invocation: Sends context, user messages, and tool definitions to Gemini.
  * 4. RAG Integration: One of the tools (`query_jared_memory`) queries an Upstash Vector DB
  *    to retrieve personal facts, injecting them into the LLM context.
@@ -81,15 +81,16 @@ const ipDailyRatelimit = createRateLimiter(
   'fixed',
 );
 const globalRatelimit = createRateLimiter(
-  'ratelimit_chat_global',
+  'ratelimit_chat_calls',
   CHAT_GLOBAL_PER_MINUTE,
   '1 m',
 );
+// Sliding: Gemini's quota day resets at midnight Pacific, so a UTC-aligned fixed window
+// would let one Gemini day spend two budgets.
 const dailyRatelimit = createRateLimiter(
-  'ratelimit_chat_daily',
+  'ratelimit_chat_calls_daily',
   CHAT_DAILY_BUDGET,
   '1 d',
-  'fixed',
 );
 
 // Used only while Redis is erroring.
@@ -266,6 +267,8 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
   const reviewedOn = await reviewedOnPromise;
   const freshnessContext = `\n\n${freshnessNote(reviewedOn, new Date(), siteNotice.staleAfterMonths)}`;
 
+  let modelCalls = 0;
+
   const result = streamText({
     model: withModelFallbacks(
       [google(CHAT_MODEL_PRIMARY), google(CHAT_MODEL_FALLBACK)],
@@ -273,6 +276,14 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
         firstChunkTimeoutMs: FIRST_CHUNK_TIMEOUT_MS,
         onFallback: (toModelId) =>
           waitUntil(recordAgentModelFallback(toModelId)),
+        onModelCall: () => {
+          modelCalls += 1;
+          // Admission paid for the first call. Later ones are only counted, so an
+          // answer in progress is never cut off.
+          if (modelCalls === 1) return;
+          waitUntil(limitGlobalCall());
+          waitUntil(limitDailyCall());
+        },
       },
     ),
     system: SYSTEM_PROMPT + caseStudyContext + resumeContext + freshnessContext,
