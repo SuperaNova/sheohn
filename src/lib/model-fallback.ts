@@ -16,6 +16,8 @@ type LanguageModelV3StreamPart =
 interface ModelFallbackOptions {
   firstChunkTimeoutMs: number;
   onFallback?: (toModelId: string) => void;
+  /** Runs before every attempt on every model, so quota use can be counted. */
+  onModelCall?: (modelId: string) => void;
 }
 
 interface OpenedStream {
@@ -122,7 +124,7 @@ function replayStream({
  */
 export function withModelFallbacks(
   models: LanguageModelV3[],
-  { firstChunkTimeoutMs, onFallback }: ModelFallbackOptions,
+  { firstChunkTimeoutMs, onFallback, onModelCall }: ModelFallbackOptions,
 ): LanguageModelV3 {
   const [first] = models;
   if (!first) throw new Error('withModelFallbacks needs at least one model');
@@ -137,6 +139,7 @@ export function withModelFallbacks(
     supportedUrls: first.supportedUrls,
     async doGenerate(options) {
       for (let i = startIndex; i < lastIndex; i++) {
+        onModelCall?.(models[i]!.modelId);
         try {
           const result = await models[i]!.doGenerate(options);
           startIndex = i;
@@ -146,12 +149,14 @@ export function withModelFallbacks(
           onFallback?.(models[i + 1]!.modelId);
         }
       }
+      onModelCall?.(models[lastIndex]!.modelId);
       const result = await models[lastIndex]!.doGenerate(options);
       startIndex = lastIndex;
       return result;
     },
     async doStream(options) {
       for (let i = startIndex; i < lastIndex; i++) {
+        onModelCall?.(models[i]!.modelId);
         try {
           const opened = await openStream(
             models[i]!,
@@ -165,6 +170,7 @@ export function withModelFallbacks(
           onFallback?.(models[i + 1]!.modelId);
         }
       }
+      onModelCall?.(models[lastIndex]!.modelId);
       const result = await models[lastIndex]!.doStream(options);
       startIndex = lastIndex;
       return result;

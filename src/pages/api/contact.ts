@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { Resend } from 'resend';
 import { isDeclaredBodyTooLarge } from '../../lib/body-limit';
 import { createRateLimiter, safeLimit } from '../../lib/ratelimit';
+import { createMemoryLimiter } from '../../lib/memory-limit';
 import {
   hasMimeType,
   isCrossSiteRequest,
@@ -16,14 +17,21 @@ const resend = new Resend(
   import.meta.env.RESEND_API_KEY || process.env.RESEND_API_KEY,
 );
 
-const ratelimit = createRateLimiter('ratelimit_contact', 3, '1 h');
+const HOUR_MS = 60 * 60_000;
+const IP_PER_HOUR = 3;
+const SENDS_PER_DAY = 30;
+
+const ratelimit = createRateLimiter('ratelimit_contact', IP_PER_HOUR, '1 h');
 // Resend's free tier sends 100 emails a day; IP rotation must not be able to use them all.
 const dailyRatelimit = createRateLimiter(
   'ratelimit_contact_daily',
-  30,
+  SENDS_PER_DAY,
   '1 d',
   'fixed',
 );
+// Used only while Redis is erroring.
+const ipBackup = createMemoryLimiter(IP_PER_HOUR, HOUR_MS);
+const dailyBackup = createMemoryLimiter(SENDS_PER_DAY, 24 * HOUR_MS);
 
 const ContactSchema = z.object({
   name: z.string().trim().min(2, 'Name must be at least 2 characters').max(100),
@@ -92,7 +100,7 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
   const ip = rateLimitIdentity(
     clientAddress || (import.meta.env.DEV ? '127.0.0.1' : 'unknown'),
   );
-  const limitResult = await safeLimit(ratelimit, ip);
+  const limitResult = await safeLimit(ratelimit, ip, ipBackup);
 
   if (limitResult && !limitResult.success) {
     const { limit, reset, remaining } = limitResult;
@@ -119,7 +127,7 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
   }
 
   // Counted only for valid submissions, so junk requests can't use up the day's sends.
-  const dailyResult = await safeLimit(dailyRatelimit, 'global');
+  const dailyResult = await safeLimit(dailyRatelimit, 'global', dailyBackup);
   if (dailyResult && !dailyResult.success) {
     return jsonResponse({ error: 'Too many requests' }, 429);
   }

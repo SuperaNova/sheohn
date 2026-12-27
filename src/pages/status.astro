@@ -1,5 +1,5 @@
 ---
-// SSR: uptime and CSP violations are both live Redis reads per-request.
+// SSR: uptime and CSP violations come from a cached Redis snapshot.
 // Eval/Lighthouse history are build-time JSON imports (runtime fs reads of
 // repo files are unreliable under the Vercel adapter), so those sections
 // are as fresh as the last deploy — fine, since their weekly commit-back
@@ -9,20 +9,19 @@ export const prerender = false;
 import BaseLayout from '../layouts/BaseLayout.astro';
 import SectionReveal from '../components/ui/SectionReveal.svelte';
 import Sparkline from '../components/status/Sparkline.astro';
-import { getRecentPings } from '../lib/uptime-redis';
+import { getStatusSnapshot } from '../lib/page-snapshots';
 import {
   isHealthyPing,
   PING_TARGETS,
   type PingEntry,
 } from '../lib/uptime-ping';
-import { getRecentViolations } from '../lib/csp-redis';
 import type { EvalHistoryIndex } from '../lib/eval-history';
 import type { LighthouseHistoryIndex } from '../lib/lighthouse-history';
 
 import evalHistoryRaw from '../../data/eval-history/index.json' with { type: 'json' };
 import lighthouseHistoryRaw from '../../data/lighthouse-history/index.json' with { type: 'json' };
 
-// Served from the edge for a minute so repeat hits don't each re-read Redis.
+// Served from the edge for a minute; query strings skip this, so the reads are snapshotted too.
 Astro.response.headers.set(
   'Cache-Control',
   'public, s-maxage=60, stale-while-revalidate=300',
@@ -31,14 +30,13 @@ Astro.response.headers.set(
 const evalHistory = evalHistoryRaw as EvalHistoryIndex;
 const lighthouseHistory = lighthouseHistoryRaw as LighthouseHistoryIndex;
 
-const pings = await getRecentPings(150);
-const cspViolations = await getRecentViolations(20);
+const { pings, violations: cspViolations } = await getStatusSnapshot();
 
 function round1(n: number): number {
   return Math.round(n * 10) / 10;
 }
 
-// getRecentPings returns newest-first (LPUSH + LRANGE); reverse per endpoint
+// Pings arrive newest-first (LPUSH + LRANGE); reverse per endpoint
 // so the sparkline reads chronologically left-to-right.
 const endpointSections = PING_TARGETS.map((target) => {
   const entries: PingEntry[] = pings
