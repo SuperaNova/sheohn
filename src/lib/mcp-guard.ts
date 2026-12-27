@@ -33,9 +33,10 @@ export async function decideMcpAdmission(
   },
   checks: {
     isDev: boolean;
-    readBody: () => Promise<string>;
-    limitIp: () => Promise<LimitOutcome | null>;
     readKillSwitch: () => Promise<unknown>;
+    limitIp: () => Promise<LimitOutcome | null>;
+    /** Resolves null when the body is over MCP_MAX_BODY_BYTES. */
+    readBody: () => Promise<string | null>;
     now?: () => number;
   },
 ): Promise<McpAdmission> {
@@ -55,11 +56,6 @@ export async function decideMcpAdmission(
     return { admit: false, reason: 'payload_too_large', status: 413 };
   }
 
-  const body = await checks.readBody();
-  if (new TextEncoder().encode(body).byteLength > MCP_MAX_BODY_BYTES) {
-    return { admit: false, reason: 'payload_too_large', status: 413 };
-  }
-
   if (isKillSwitchOn(await checks.readKillSwitch())) {
     return { admit: false, reason: 'offline', status: 503 };
   }
@@ -72,6 +68,11 @@ export async function decideMcpAdmission(
       status: 429,
       retryAfterSeconds: secondsUntil(ipLimit.reset, nowMs),
     };
+  }
+
+  const body = await checks.readBody();
+  if (body === null) {
+    return { admit: false, reason: 'payload_too_large', status: 413 };
   }
 
   return { admit: true, body };

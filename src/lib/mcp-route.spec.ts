@@ -19,6 +19,7 @@ vi.mock('./rag-search', () => ({
 vi.mock('@vercel/functions', () => ({ waitUntil: () => {} }));
 vi.mock('astro:content', () => ({ getCollection: async () => [] }));
 
+import { MCP_MAX_BODY_BYTES } from './mcp-guard';
 import { POST } from '../pages/mcp';
 
 // A batch is rejected right after admission, so the SDK never runs.
@@ -44,5 +45,36 @@ describe('POST /mcp', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  test('stops reading an oversized streamed body at the cap', async () => {
+    const chunkBytes = 4096;
+    let pulled = 0;
+    let cancelled = false;
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pulled += 1;
+        if (pulled > 100) controller.close();
+        else controller.enqueue(new Uint8Array(chunkBytes));
+      },
+      cancel() {
+        cancelled = true;
+      },
+    });
+    const request = new Request('http://localhost/mcp', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body,
+      duplex: 'half',
+    } as RequestInit);
+
+    const response = await POST({
+      request,
+      clientAddress: '203.0.113.10',
+    } as never);
+
+    expect(response.status).toBe(413);
+    expect(cancelled).toBe(true);
+    expect(pulled).toBeLessThanOrEqual(MCP_MAX_BODY_BYTES / chunkBytes + 2);
   });
 });
