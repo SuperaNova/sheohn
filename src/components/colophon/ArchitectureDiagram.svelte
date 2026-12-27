@@ -44,7 +44,7 @@
       w: 200,
       h: 64,
       detail:
-        'POST /api/chat streams responses from Gemini (gemini-3.5-flash-lite, falling back to 3.1) via the Vercel AI SDK. Six tools are exposed to the model — open_case_study, open_resume, focus_section, set_theme, trigger_ui_state, query_jared_memory — capped at 5 tool-call steps and a 25s total timeout.',
+        'POST /api/chat streams responses from Gemini (gemini-3.5-flash-lite, falling back to 3.1) via the Vercel AI SDK. Six tools are exposed to the model — open_case_study, open_resume, focus_section, set_theme, trigger_ui_state, query_jared_memory — capped at 3 model steps and a 25s total timeout.',
     },
     {
       id: 'rag',
@@ -66,7 +66,7 @@
       w: 200,
       h: 64,
       detail:
-        "createRateLimiter('ratelimit_chat', 10, '1 m') caps /api/chat at 10 requests/minute per client IP on a sliding window. If Upstash Redis itself is unreachable, safeLimit() falls back to an in-memory limit per instance rather than 500ing — throttling is a guard, not a dependency.",
+        '/api/chat allows 10 requests/minute per IP in memory; Redis holds the per-IP daily cap and the shared model-call limits. If Upstash Redis is unreachable, safeLimit() falls back to an in-memory limit per instance rather than 500ing — throttling is a guard, not a dependency.',
     },
   ];
 

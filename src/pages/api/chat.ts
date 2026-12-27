@@ -72,6 +72,8 @@ export const prerender = false;
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
 const DAY_MS = 24 * HOUR_MS;
+const CHAT_MAX_STEPS = 3;
+const MEMORY_SEARCHES_PER_REQUEST = 2;
 
 const ipLimiter = createMemoryLimiter(CHAT_IP_PER_MINUTE, MINUTE_MS);
 const ipDailyRatelimit = createRateLimiter(
@@ -268,6 +270,7 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
   const freshnessContext = `\n\n${freshnessNote(reviewedOn, new Date(), siteNotice.staleAfterMonths)}`;
 
   let modelCalls = 0;
+  let memorySearches = 0;
 
   const result = streamText({
     model: withModelFallbacks(
@@ -288,7 +291,10 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
     ),
     system: SYSTEM_PROMPT + caseStudyContext + resumeContext + freshnessContext,
     messages,
-    stopWhen: stepCountIs(5),
+    stopWhen: stepCountIs(CHAT_MAX_STEPS),
+    // The last step may not call tools, so a turn always ends in text.
+    prepareStep: ({ stepNumber }) =>
+      stepNumber === CHAT_MAX_STEPS - 1 ? { toolChoice: 'none' } : undefined,
     // The fallback chain already retries across models; SDK retries would multiply quota use.
     maxRetries: 0,
     maxOutputTokens: 1024,
@@ -409,10 +415,20 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
             .max(500)
             .describe("The search query to match against Jared's facts."),
         }),
-        execute: async ({ query }): Promise<RagQueryResult> =>
-          searchFacts(query, {
+        execute: async ({ query }): Promise<RagQueryResult> => {
+          memorySearches += 1;
+          if (memorySearches > MEMORY_SEARCHES_PER_REQUEST) {
+            return {
+              query,
+              facts: [],
+              filteredOut: [],
+              note: 'Search limit reached. Answer from the facts already returned.',
+            };
+          }
+          return searchFacts(query, {
             onCacheEvent: (kind) => waitUntil(recordAgentCacheEvent(kind)),
-          }),
+          });
+        },
       }),
     },
   });
