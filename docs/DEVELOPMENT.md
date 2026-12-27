@@ -113,7 +113,7 @@ The review date is `updated` in the frontmatter of `src/content/now/index.md`, t
 
 ## Chat kill switch
 
-`/api/chat` checks the Redis key `agent:killswitch` before anything else. Flip it from the Upstash console or CLI:
+`/api/chat` checks the Redis key `agent:killswitch` before it reads the request body. Flip it from the Upstash console or CLI:
 
 ```
 SET agent:killswitch 1   # chat returns 503 "offline"; the shell still works
@@ -122,13 +122,25 @@ DEL agent:killswitch     # back online
 
 Any value except empty, `0` or `false` turns it on. Each instance caches the value for 15 s, so a change takes up to 15 s to apply. A Redis outage reads as "off", so the switch can never take chat down by itself.
 
-If Redis errors, `/api/chat` and `/api/contact` fall back to in-memory limits with the same counts and windows. They are per instance, so they are weaker than the Redis limits.
+`/api/chat` checks a request in this order:
 
-After the switch, chat applies a per-IP limit (10/min), a per-IP daily cap that rejects with 429 "quota", then two shared guards that reject with 503 "busy". The constants live in `src/lib/chat-guard.ts` and sit under Gemini's free-tier 15 RPM / 500 RPD:
+1. JSON content type, cross-site rejection and the declared body size.
+2. The kill switch, then a per-IP per-minute limit. A rejected request's body is never read.
+3. The body: 32 KB cap, then schema validation. Malformed requests spend no Redis budget.
+4. The per-IP daily cap (429 "quota"), then the two shared model-call limits (503 "busy").
 
+The constants live in `src/lib/chat-guard.ts`. The shared ones sit under Gemini's free-tier 15 RPM / 500 RPD per model:
+
+- `CHAT_IP_PER_MINUTE = 10` requests per IP, held in memory per instance
 - `CHAT_IP_DAILY_BUDGET = 40` requests per IP per UTC day (loopback addresses are exempt, since local dev, evals and the red team share the production Redis)
-- `CHAT_GLOBAL_PER_MINUTE = 12` requests per minute across all callers
-- `CHAT_DAILY_BUDGET = 400` requests per UTC day
+- `CHAT_GLOBAL_PER_MINUTE = 12` model calls per minute across all callers
+- `CHAT_DAILY_BUDGET = 400` model calls per sliding day, because Gemini's quota day does not reset at UTC midnight
+
+Admission pays for a request's first model call. Each later call, such as a tool-loop step or a fallback attempt, is counted as it happens and never cuts off an answer in progress.
+
+A turn makes at most 3 model steps, and the last one cannot call tools, so it ends in text. `query_jared_memory` searches at most twice per request.
+
+If Redis errors, the Redis limits in `/api/chat` and `/api/contact` fall back to in-memory limits with the same counts. They are per instance, so they are weaker.
 
 ## MCP server
 
@@ -157,7 +169,7 @@ Or add it to any client's MCP config:
 }
 ```
 
-Requests are checked in order by `src/lib/mcp-guard.ts`: `Origin` allowlist, JSON content type, 16 KB body cap, the chat kill switch above (503 "offline"), then per-IP limits: 30/min held in memory per instance, and 500/day in Redis. `search_facts` has its own limits (10/min per IP, 300/day overall) because each cache miss costs a Gemini embedding call. See [MCP_THREAT_MODEL.md](./MCP_THREAT_MODEL.md).
+Requests are checked in order by `src/lib/mcp-guard.ts`: `Origin` allowlist, JSON content type, declared body size, the chat kill switch above (503 "offline"), per-IP limits (30/min held in memory per instance, and 500/day in Redis), then the body, which is read only up to 16 KB. `search_facts` has its own limits (10/min per IP, 300/day overall) because each cache miss costs a Gemini embedding call. See [MCP_THREAT_MODEL.md](./MCP_THREAT_MODEL.md).
 
 ## Project layout
 
