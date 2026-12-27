@@ -303,7 +303,8 @@
         if (p.state !== 'output-available') continue;
         if (handledRagCalls.has(p.toolCallId)) continue;
         handledRagCalls.add(p.toolCallId);
-        if (p.output) lastRagTrace.set(p.output);
+        // A result with a note ran no search, so it must not replace the trace.
+        if (p.output && !p.output.note) lastRagTrace.set(p.output);
       }
     }
   });

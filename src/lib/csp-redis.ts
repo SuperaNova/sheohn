@@ -78,6 +78,7 @@ export async function recordViolation(
 /** Newest-first recent violations; returns [] on any Redis error so /status shows its empty state. */
 export async function getRecentViolations(
   limit = 20,
+  onError?: () => void,
 ): Promise<ViolationEntry[]> {
   try {
     const dedupKeys = await redis.zrange<string[]>(INDEX_KEY, 0, limit - 1, {
@@ -104,6 +105,7 @@ export async function getRecentViolations(
       '[csp-redis] getRecentViolations failed — failing open:',
       err,
     );
+    onError?.();
     return [];
   }
 }

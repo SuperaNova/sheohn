@@ -34,8 +34,18 @@ const VitalsSchema = z.object({
 
 // Global cap bounds total write volume; the per-IP cap stops one client using all of it.
 // The IP is only a limiter key and is never stored.
-const ratelimit = createRateLimiter('ratelimit_vitals', 120, '1 m');
-const ipRatelimit = createRateLimiter('ratelimit_vitals_ip', 60, '1 m');
+const ratelimit = createRateLimiter(
+  'ratelimit_vitals_daily',
+  1000,
+  '1 d',
+  'fixed',
+);
+const ipRatelimit = createRateLimiter(
+  'ratelimit_vitals_ip_daily',
+  200,
+  '1 d',
+  'fixed',
+);
 
 export const POST: APIRoute = async ({ request, clientAddress }) => {
   if (!hasMimeType(request.headers.get('content-type'), ['application/json'])) {
