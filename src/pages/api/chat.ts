@@ -14,8 +14,11 @@ import {
   CHAT_DAILY_BUDGET,
   CHAT_GLOBAL_PER_MINUTE,
   CHAT_IP_DAILY_BUDGET,
+  CHAT_IP_PER_MINUTE,
   decideChatAdmission,
+  decideChatEntry,
   isLoopbackAddress,
+  type ChatAdmission,
 } from '../../lib/chat-guard';
 import { SYSTEM_PROMPT } from '../../lib/prompts';
 import { personalInfo } from '../../data/personalInfo';
@@ -54,8 +57,9 @@ import { withModelFallbacks } from '../../lib/model-fallback';
  * Google Gemini via the Vercel AI SDK, and streams the text and tool-calls back.
  *
  * Architecture Flow:
- * 1. Validation: Strict Zod parsing of the incoming message shape, before any budget is spent.
- * 2. Admission: kill switch, per-IP limit, global limit and daily budget (Upstash Redis).
+ * 1. Entry: kill switch and in-memory per-IP limit, before the body is read.
+ * 2. Validation and admission: strict Zod parsing, then the Redis per-IP daily cap and the
+ *    shared limits.
  * 3. LLM Invocation: Sends context, user messages, and tool definitions to Gemini.
  * 4. RAG Integration: One of the tools (`query_jared_memory`) queries an Upstash Vector DB
  *    to retrieve personal facts, injecting them into the LLM context.
@@ -66,14 +70,10 @@ import { withModelFallbacks } from '../../lib/model-fallback';
 export const prerender = false;
 
 const MINUTE_MS = 60_000;
-const DAY_MS = 24 * 60 * MINUTE_MS;
-const CHAT_IP_PER_MINUTE = 10;
+const HOUR_MS = 60 * MINUTE_MS;
+const DAY_MS = 24 * HOUR_MS;
 
-const ratelimit = createRateLimiter(
-  'ratelimit_chat',
-  CHAT_IP_PER_MINUTE,
-  '1 m',
-);
+const ipLimiter = createMemoryLimiter(CHAT_IP_PER_MINUTE, MINUTE_MS);
 const ipDailyRatelimit = createRateLimiter(
   'ratelimit_chat_ip_daily',
   CHAT_IP_DAILY_BUDGET,
@@ -93,12 +93,11 @@ const dailyRatelimit = createRateLimiter(
 );
 
 // Used only while Redis is erroring.
-const ipBackup = createMemoryLimiter(CHAT_IP_PER_MINUTE, MINUTE_MS);
 const ipDailyBackup = createMemoryLimiter(CHAT_IP_DAILY_BUDGET, DAY_MS);
 const globalBackup = createMemoryLimiter(CHAT_GLOBAL_PER_MINUTE, MINUTE_MS);
 const dailyBackup = createMemoryLimiter(CHAT_DAILY_BUDGET, DAY_MS);
 // Caps the Redis writes that rejected requests can cause.
-const rejectionTelemetry = createMemoryLimiter(30, MINUTE_MS);
+const rejectionTelemetry = createMemoryLimiter(30, HOUR_MS);
 
 // Explicitly pass the API key; Astro SSR may not expose process.env to the SDK auto-detector
 const google = createGoogleGenerativeAI({
@@ -141,6 +140,38 @@ function badRequest(): Response {
   return new Response('Bad Request', { status: 400 });
 }
 
+const limitGlobalCall = () =>
+  safeLimit(globalRatelimit, 'global', globalBackup);
+const limitDailyCall = () => safeLimit(dailyRatelimit, 'global', dailyBackup);
+
+function rejectChat(
+  admission: Extract<ChatAdmission, { admit: false }>,
+): Response {
+  // waitUntil keeps telemetry alive past the response without blocking it.
+  if (rejectionTelemetry.limit('rejected').success) {
+    waitUntil(recordAgentRequest(admission.reason));
+  }
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+  };
+  if (admission.retryAfterSeconds !== undefined) {
+    headers['Retry-After'] = admission.retryAfterSeconds.toString();
+  }
+  if (admission.ipLimit) {
+    const { limit, reset, remaining } = admission.ipLimit;
+    headers['X-RateLimit-Limit'] = limit.toString();
+    headers['X-RateLimit-Remaining'] = remaining.toString();
+    headers['X-RateLimit-Reset'] = reset.toString();
+  }
+  return new Response(
+    JSON.stringify({
+      reason: admission.reason,
+      retryAfterSeconds: admission.retryAfterSeconds,
+    }),
+    { status: admission.status, headers },
+  );
+}
+
 export const POST: APIRoute = async ({ request, clientAddress }) => {
   const startedAt = Date.now();
 
@@ -170,6 +201,16 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
     return new Response('Payload Too Large', { status: 413 });
   }
 
+  // Trust only the platform-derived client address; x-forwarded-for is client-spoofable.
+  // Without one, production requests share a single bucket rather than skipping limits.
+  const ip = clientAddress || (import.meta.env.DEV ? '127.0.0.1' : 'unknown');
+  const ipIdentity = rateLimitIdentity(ip);
+  const entry = await decideChatEntry({
+    readKillSwitch,
+    limitIp: async () => ipLimiter.limit(ipIdentity),
+  });
+  if (!entry.admit) return rejectChat(entry);
+
   // Parsed before admission so malformed requests can't spend the shared budgets.
   const raw = await readBodyCapped(request, MAX_BODY_BYTES);
   if (raw === null) {
@@ -193,49 +234,16 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
     return badRequest();
   }
 
-  // Trust only the platform-derived client address; x-forwarded-for is client-spoofable.
-  // Without one, production requests share a single bucket rather than skipping limits.
-  const ip = clientAddress || (import.meta.env.DEV ? '127.0.0.1' : 'unknown');
-  const ipIdentity = rateLimitIdentity(ip);
   const admission = await decideChatAdmission({
-    readKillSwitch,
-    limitIp: () =>
-      safeLimit(ratelimit, `ratelimit_chat_${ipIdentity}`, ipBackup),
     limitIpDaily:
       import.meta.env.DEV && isLoopbackAddress(ip)
         ? async () => null
         : () => safeLimit(ipDailyRatelimit, ipIdentity, ipDailyBackup),
-    limitGlobal: () => safeLimit(globalRatelimit, 'global', globalBackup),
-    limitDaily: () => safeLimit(dailyRatelimit, 'global', dailyBackup),
+    limitGlobal: limitGlobalCall,
+    limitDaily: limitDailyCall,
   });
-  // waitUntil keeps telemetry alive past the response without blocking it.
-  if (admission.admit) {
-    waitUntil(recordAgentRequest());
-  } else if (rejectionTelemetry.limit('rejected').success) {
-    waitUntil(recordAgentRequest(admission.reason));
-  }
-
-  if (!admission.admit) {
-    const headers: Record<string, string> = {
-      'Content-Type': 'application/json',
-    };
-    if (admission.retryAfterSeconds !== undefined) {
-      headers['Retry-After'] = admission.retryAfterSeconds.toString();
-    }
-    if (admission.ipLimit) {
-      const { limit, reset, remaining } = admission.ipLimit;
-      headers['X-RateLimit-Limit'] = limit.toString();
-      headers['X-RateLimit-Remaining'] = remaining.toString();
-      headers['X-RateLimit-Reset'] = reset.toString();
-    }
-    return new Response(
-      JSON.stringify({
-        reason: admission.reason,
-        retryAfterSeconds: admission.retryAfterSeconds,
-      }),
-      { status: admission.status, headers },
-    );
-  }
+  if (!admission.admit) return rejectChat(admission);
+  waitUntil(recordAgentRequest());
 
   // Pull live case-study slugs so the agent can open the right project page.
   const projectEntries = await getCollection('projects');
