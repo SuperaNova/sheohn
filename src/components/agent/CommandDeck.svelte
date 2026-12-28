@@ -610,8 +610,9 @@
           onclick={close}
           aria-label="Collapse command deck"
           class="rounded px-1.5 py-0.5 font-mono text-[10px] text-[var(--color-console-text-dim)] transition-colors hover:text-[var(--color-console-text)]"
-          >esc</button
         >
+          esc
+        </button>
       </div>
       {#if showBootLog}
         <!-- Boot log plays once per session before the shell/chat surface. -->
@@ -697,8 +698,10 @@
   >
     <span
       class="font-mono text-sm text-[var(--color-console-signal)]"
-      aria-hidden="true">›</span
+      aria-hidden="true"
     >
+      ›
+    </span>
     <input
       id="command-deck-input"
       name="command-deck-input"
@@ -731,14 +734,15 @@
       aria-label="Command deck — type a slash-command or ask about Jared"
     />
     {#if isLoading}
-      <span class="font-mono text-[11px] text-[var(--color-console-signal)]/60"
-        >thinking…</span
-      >
+      <span class="font-mono text-[11px] text-[var(--color-console-signal)]/60">
+        thinking…
+      </span>
     {/if}
     <kbd
       class="hidden rounded border border-[var(--color-console-line)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--color-console-text-dim)] sm:inline"
-      >{shortcut}</kbd
     >
+      {shortcut}
+    </kbd>
   </form>
 
   {#if completionCandidates.length > 1}

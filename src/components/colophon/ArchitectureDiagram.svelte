@@ -144,26 +144,34 @@
         y="12"
         text-anchor="middle"
         class="font-mono text-[10px]"
-        fill="var(--color-console-text-dim)">builds &amp; verifies</text
+        fill="var(--color-console-text-dim)"
       >
+        builds &amp; verifies
+      </text>
       <text
         x="330"
         y="118"
         class="font-mono text-[10px]"
-        fill="var(--color-console-text-dim)">request</text
+        fill="var(--color-console-text-dim)"
       >
+        request
+      </text>
       <text
         x="170"
         y="256"
         class="font-mono text-[10px]"
-        fill="var(--color-console-text-dim)">query_jared_memory</text
+        fill="var(--color-console-text-dim)"
       >
+        query_jared_memory
+      </text>
       <text
         x="400"
         y="256"
         class="font-mono text-[10px]"
-        fill="var(--color-console-text-dim)">safeLimit()</text
+        fill="var(--color-console-text-dim)"
       >
+        safeLimit()
+      </text>
 
       <!-- Nodes -->
       {#each NODES as node (node.id)}
@@ -196,15 +204,19 @@
             y={node.y + node.h / 2 - 4}
             text-anchor="middle"
             class="font-mono text-[13px] font-semibold"
-            fill="var(--color-console-text)">{node.title}</text
+            fill="var(--color-console-text)"
           >
+            {node.title}
+          </text>
           <text
             x={node.x + node.w / 2}
             y={node.y + node.h / 2 + 14}
             text-anchor="middle"
             class="font-mono text-[10px]"
-            fill="var(--color-console-signal)">{node.subtitle}</text
+            fill="var(--color-console-signal)"
           >
+            {node.subtitle}
+          </text>
         </g>
       {/each}
     </svg>
@@ -224,9 +236,9 @@
         class="font-mono text-sm font-semibold text-[var(--color-console-signal)]"
       >
         {selectedNode.title}
-        <span class="text-[var(--color-console-text-dim)]"
-          >— {selectedNode.subtitle}</span
-        >
+        <span class="text-[var(--color-console-text-dim)]">
+          — {selectedNode.subtitle}
+        </span>
       </p>
       <p
         class="mt-3 font-mono text-[13px] leading-relaxed text-[var(--color-console-text)]"

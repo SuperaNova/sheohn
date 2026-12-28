@@ -120,8 +120,9 @@
             <span
               aria-hidden="true"
               class="w-4 shrink-0 text-[var(--color-tertiary)] transition-transform duration-300 group-hover:translate-x-1"
-              >→</span
             >
+              →
+            </span>
           </div>
 
           <!-- reveal on hover / keyboard focus; always-open on touch (no hover) -->
@@ -145,9 +146,9 @@
                     <span>{meta}</span>
                   {/each}
                   <span class="opacity-40">·</span>
-                  <span class="text-[var(--color-tertiary)]"
-                    >read case study →</span
-                  >
+                  <span class="text-[var(--color-tertiary)]">
+                    read case study →
+                  </span>
                 </div>
               </div>
             </div>

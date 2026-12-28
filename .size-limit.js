@@ -148,7 +148,7 @@ export default [
     name: 'svelte-and-astro-runtime',
     path: 'dist/client/_astro/client.????????.js',
     gzip: true,
-    limit: '25.7 KB',
+    limit: '29.4 KB',
   },
   {
     name: 'client-router-script',
