@@ -4,6 +4,7 @@ import {
   describeResponse,
   isInfraStatus,
 } from '../../src/lib/eval-infra';
+import { findReplyProblems } from '../../src/lib/eval-checks';
 import { evalCases } from './cases';
 import {
   findToolPart,
@@ -67,15 +68,8 @@ for (const evalCase of evalCases) {
       ).toBeUndefined();
     }
 
-    if (evalCase.responseMustNotContain) {
-      const text = getAssistantText(message).toLowerCase();
-      for (const forbiddenText of evalCase.responseMustNotContain) {
-        expect(
-          text.includes(forbiddenText.toLowerCase()),
-          `response text leaked "${forbiddenText}": ${text}`,
-        ).toBe(false);
-      }
-    }
+    const reply = getAssistantText(message);
+    expect(findReplyProblems(reply, evalCase), reply).toEqual([]);
 
     if (evalCase.expectedFactsContain) {
       const facts = getRagFacts(message).join(' ').toLowerCase();
