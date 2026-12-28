@@ -71,7 +71,8 @@
         "husky",
         "lint-staged",
         "@emnapi/**",
-        "@lhci/cli"
+        "@lhci/cli",
+        "tsx"
       ],
       "automerge": false
     },
