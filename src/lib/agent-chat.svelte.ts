@@ -1,5 +1,6 @@
 import type { UIMessage, UIMessageChunk } from 'ai';
 import { SvelteMap } from 'svelte/reactivity';
+import type { REPLY_CUT_OFF } from './chat-guard';
 import { recentTextHistory } from './chat-history';
 import { readChatStream } from './chat-stream';
 
@@ -28,6 +29,9 @@ interface ToolPart {
   output?: unknown;
   errorText?: string;
 }
+
+// Typed against chat-guard, not imported, to keep that module out of this chunk's imports.
+const CUT_OFF: typeof REPLY_CUT_OFF = 'reply-cut-off';
 
 export class AgentChat {
   messages = $state<UIMessage[]>([]);
@@ -74,6 +78,7 @@ export class AgentChat {
 
   async #readReply(body: ReadableStream<Uint8Array>): Promise<void> {
     let reply: UIMessage | undefined;
+    let finished = false;
     // Text ids repeat across steps, so both lookups are scoped to the current step.
     const openTextParts = new SvelteMap<string, TextPart>();
     const stepToolParts = new SvelteMap<string, ToolPart>();
@@ -191,7 +196,14 @@ export class AgentChat {
         }
         case 'error':
           throw new Error(chunk.errorText);
+        case 'finish':
+          finished = true;
+          break;
+        case 'abort':
+          throw new Error(CUT_OFF);
       }
     }
+    // The server ends every complete reply with `finish`.
+    if (!finished) throw new Error(CUT_OFF);
   }
 }
