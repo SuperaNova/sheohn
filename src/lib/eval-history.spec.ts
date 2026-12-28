@@ -808,3 +808,28 @@ describe('adversarial cases', () => {
     expect(health.flagged).toBe(false);
   });
 });
+
+test('extractCaseResults caps a huge error message', () => {
+  const message = 'x'.repeat(100_000);
+  const [result] = extractCaseResults({
+    suites: [
+      {
+        title: 'eval',
+        specs: [
+          {
+            title: 'huge',
+            tests: [
+              {
+                status: 'unexpected',
+                results: [
+                  { status: 'failed', duration: 1, error: { message } },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  });
+  expect(result?.error).toHaveLength(8000);
+});

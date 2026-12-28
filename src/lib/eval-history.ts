@@ -50,6 +50,9 @@ export type EvalHistoryIndex = {
   runs: EvalSummaryEntry[];
 };
 
+// Keeps a run's detail file within the size the commit job accepts.
+const MAX_ERROR_LENGTH = 8000;
+
 export function createEmptyIndex(): EvalHistoryIndex {
   return { latest: null, runs: [] };
 }
@@ -186,7 +189,7 @@ export function extractCaseResults(
         name: spec.title,
         status,
         durationMs,
-        ...(error ? { error } : {}),
+        ...(error ? { error: error.slice(0, MAX_ERROR_LENGTH) } : {}),
         ...(spec.tags?.includes('adversarial')
           ? { category: 'adversarial' as const }
           : {}),
