@@ -15,7 +15,7 @@ Badges read the committed history under [`data/`](../data); each shows "invalid"
 - **Astro 7** (static output, Vercel adapter) with MDX content collections
 - **Svelte 5** (runes) for interactive islands
 - **Tailwind CSS v4** via `@tailwindcss/vite` (config lives in `src/styles/global.css` under `@theme`)
-- **Vercel AI SDK** (`ai` v6 + `@ai-sdk/google` + `@ai-sdk/svelte`) — streaming chat agent backed by Gemini
+- **Vercel AI SDK** (`ai` v6 + `@ai-sdk/google`) — streaming chat agent backed by Gemini; the browser reads the stream with a small client in `src/lib/agent-chat.svelte.ts`
 - **Upstash Vector** for RAG (1536-dim Gemini embeddings)
 - **Upstash Redis + Ratelimit** on `/api/chat` and `/api/contact`
 - **Resend** for contact-form delivery

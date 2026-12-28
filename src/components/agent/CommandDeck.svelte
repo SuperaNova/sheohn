@@ -3,7 +3,6 @@
   import { SvelteSet } from 'svelte/reactivity';
   import { get } from 'svelte/store';
 
-  import type { Chat } from '@ai-sdk/svelte';
   import { navigate } from 'astro:transitions/client';
   import {
     setFocus,
@@ -34,6 +33,7 @@
   import { formatRagTrace, type RagQueryResult } from '../../lib/rag';
   import { fly, prefersReducedMotion } from '../../lib/reduced-motion';
   import { chatErrorNotice } from '../../lib/chat-guard';
+  import type { AgentChat } from '../../lib/agent-chat.svelte';
 
   const SCENE_TARGETS = ['hero', 'about', 'stack', 'projects', 'contact'];
 
@@ -198,43 +198,30 @@
     open_resume: () => window.open(personalInfo.resumeUrl, '_blank'),
   };
 
-  let chat = $state<Chat | null>(null);
-  let chatPromise: Promise<Chat> | null = null;
+  let chat = $state<AgentChat | null>(null);
+  let chatPromise: Promise<AgentChat> | null = null;
 
   // Memoized; a failed import clears the cache so the next attempt retries.
-  function ensureChat(): Promise<Chat> {
-    chatPromise ??= import('../../lib/agent-chat')
-      .then(({ createAgentChat }) =>
-        createAgentChat({
+  function ensureChat(): Promise<AgentChat> {
+    chatPromise ??= import('../../lib/agent-chat.svelte').then(
+      ({ AgentChat }) => {
+        chat = new AgentChat({
           onToolCall: ({ toolCall }) => {
-            const payload = toolCall as {
-              toolName: string;
-              args?: unknown;
-              arguments?: unknown;
-              input?: unknown;
-            };
-            const args = (payload.args ??
-              payload.arguments ??
-              payload.input ??
-              {}) as ToolCallArgs;
-            toolCallHandlers[payload.toolName]?.(args);
+            const args = (toolCall.input ?? {}) as ToolCallArgs;
+            toolCallHandlers[toolCall.toolName]?.(args);
           },
           onError: (err) => {
             console.error('[CommandDeck] agent error:', err);
             agentNotice = chatErrorNotice(err);
           },
-        }),
-      )
-      .then(
-        (created) => {
-          chat = created;
-          return created;
-        },
-        (err) => {
-          chatPromise = null;
-          throw err;
-        },
-      );
+        });
+        return chat;
+      },
+      (err) => {
+        chatPromise = null;
+        throw err;
+      },
+    );
     return chatPromise;
   }
 
@@ -381,7 +368,7 @@
     open();
     agentNotice = '';
     inputValue = '';
-    let agent: Chat;
+    let agent: AgentChat;
     try {
       agent = await ensureChat();
     } catch (err) {
