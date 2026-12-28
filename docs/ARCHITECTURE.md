@@ -87,8 +87,8 @@ sequenceDiagram
 
 ### 2. The Backend (`/api/chat.ts`)
 
-- An Astro API route (Serverless function), exposing six tools: `open_case_study`, `open_resume`, `focus_section`, `set_theme`, `trigger_ui_state`, `query_jared_memory`.
-- **Security:** Each IP gets 10 requests a minute (held in memory per instance) and a daily cap in Redis. Shared Redis limits count model calls, not requests, to stay inside the Gemini quota. A turn makes at most 3 model steps. Payload size is capped at 32KB.
+- An Astro API route (Serverless function), exposing six tools: `open_case_study`, `open_resume`, `focus_section`, `set_theme`, `trigger_ui_state`, `query_jared_memory`. `open_resume` and every resume link exist only while `RESUME_AVAILABLE` in `src/data/personalInfo.ts` is true.
+- **Security:** Each IP gets 10 requests a minute (held in memory per instance) and a daily cap in Redis. Shared Redis limits count model calls, not requests, to stay inside the Gemini quota. A turn makes at most 3 model steps. Payload size is capped at 32KB. An output filter stops replies that contain leaked secrets or Philippine mobile numbers.
 - **Context Injection:** Before sending the payload to the LLM, the API fetches the slugs of all available case studies so the agent knows exactly what URLs exist on the site.
 
 ### 3. The Brain (RAG Tooling)
