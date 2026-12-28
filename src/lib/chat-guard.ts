@@ -128,7 +128,7 @@ function isRejectionReason(value: unknown): value is ChatRejectionReason {
   return (CHAT_REJECTION_REASONS as readonly unknown[]).includes(value);
 }
 
-// The AI SDK transport throws Error(responseText) on a non-OK response, so the JSON
+// The chat client throws Error(responseText) on a non-OK response, so the JSON
 // rejection body arrives as the error message.
 export function rejectionReasonFromError(
   error: unknown,
@@ -155,7 +155,13 @@ const REJECTION_NOTICES: Record<ChatRejectionReason, string> = {
 
 const GENERIC_NOTICE = "Couldn't reach the agent. Try again.";
 
+/** Error message for a reply that stopped before its `finish` chunk. */
+export const REPLY_CUT_OFF = 'reply-cut-off';
+
 export function chatErrorNotice(error: unknown): string {
+  if (error instanceof Error && error.message === REPLY_CUT_OFF) {
+    return 'The reply got cut off. Try again.';
+  }
   const reason = rejectionReasonFromError(error);
   return reason ? REJECTION_NOTICES[reason] : GENERIC_NOTICE;
 }

@@ -68,8 +68,8 @@
   });
 
   function handleKeydown(e: KeyboardEvent) {
-    // Swallow the keystroke so it doesn't reach the focused command input.
-    e.preventDefault();
+    // Never prevented: the key that skips must still reach the command input.
+    if (finished || e.ctrlKey || e.metaKey || e.altKey) return;
     skip();
   }
 </script>
@@ -87,9 +87,9 @@
 >
   {#each lines.slice(0, lineCount) as line (line.ts)}
     <p>
-      <span class="whitespace-pre text-[var(--color-console-signal)]"
-        >{line.ts}</span
-      >
+      <span class="whitespace-pre text-[var(--color-console-signal)]">
+        {line.ts}
+      </span>
       {#if line.tag}
         <span class="text-[var(--color-console-warn)]">{line.tag}:</span>
       {/if}

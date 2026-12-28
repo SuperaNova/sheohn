@@ -7,7 +7,7 @@ This repository uses a hybrid architecture blending **Astro's static site genera
 - **Framework:** [Astro](https://astro.build/) (Static Site Generation + Serverless API routes)
 - **UI Components:** [Svelte 5](https://svelte.dev/)
 - **Styling:** [Tailwind CSS v4](https://tailwindcss.com/)
-- **AI Agent:** [Vercel AI SDK](https://sdk.vercel.ai/) (`@ai-sdk/svelte` & `@ai-sdk/google`)
+- **AI Agent:** [Vercel AI SDK](https://sdk.vercel.ai/) (`ai` & `@ai-sdk/google`) on the server, with a small hand-written stream client in the browser
 - **Database (Vector & Redis):** [Upstash](https://upstash.com/) (Serverless Vector DB for RAG, Redis for Rate Limiting)
 - **Testing:** Playwright (E2E) & Vitest (Unit)
 - **Deployment:** Vercel
@@ -18,8 +18,9 @@ This repository uses a hybrid architecture blending **Astro's static site genera
 
 ```text
 .
-├── .github/workflows/    # 12 workflows: ci, eval, brain, mutation, visual, uptime, smoke,
-│                         #   bundle-size, codeql, scorecard, redteam, sync-dev
+├── .github/workflows/    # 13 workflows: ci, eval, brain, mutation, visual, uptime, smoke,
+│                         #   bundle-size, codeql, scorecard, redteam, sync-dev,
+│                         #   commit-data
 ├── data/                 # Committed history JSON: eval-history/, lighthouse-history/,
 │                         #   mutation-score.json — read by /status and the DEVELOPMENT.md badges
 ├── docs/                 # Project documentation (You are here)
@@ -80,7 +81,7 @@ sequenceDiagram
 ### 1. The Frontend (`CommandDeck.svelte`)
 
 - **Shell-first:** typed input is tried against a client-side pseudo-shell (`src/lib/shell/` — lexer, executor, vfs, builtins) before ever reaching the LLM. Recognized commands (`home`, `theme`, `trace`, `cd`, `ls`, `cat`, ...) resolve instantly and offline; anything unrecognized falls through to the agent as free text. A separate `/`-prefixed command list provides the same actions with Ctrl+K-style discoverability.
-- Uses the AI SDK's `Chat` class (`@ai-sdk/svelte`) to manage the streaming state — not the `useChat` hook.
+- Manages the streaming state with a small client of its own (`AgentChat` in `src/lib/agent-chat.svelte.ts`) that reads the AI SDK's UI message stream.
 - Receives a stream of parts: some parts are text (which get rendered and linkified safely), and some parts are **Tool Calls**.
 - **Generative UI:** When the LLM decides to trigger a frontend action (like panning the screen or changing the theme), it streams a tool call back to the client. The `onToolCall` callback in `CommandDeck.svelte` catches these and dispatches Svelte store updates (e.g., `setTheme('dark')` or `dispatchRoute('/projects/animo')`).
 
@@ -116,4 +117,4 @@ Every push and PR runs `.github/workflows/ci.yml`, three jobs in parallel:
 
 `npm run preflight` runs the same checks (plus `test:e2e`) locally in one command for full CI parity before a big push; see `docs/TESTING.md`.
 
-The rest of the pipeline is split into single-purpose workflows (see the Directory Map above): `eval.yml` and `mutation.yml` run weekly and commit their history back to `data/`; `brain.yml` syncs the RAG vector store on every `my_facts.json` change; `visual.yml` compares screenshots on PRs and regenerates baselines on demand; `uptime.yml` pings production hourly; `bundle-size.yml` diffs bundle bytes on PRs.
+The rest of the pipeline is split into single-purpose workflows (see the Directory Map above): `eval.yml` and `mutation.yml` run weekly and commit their history back to `data/`; `brain.yml` syncs the RAG vector store on every `my_facts.json` change; `visual.yml` compares screenshots on PRs and regenerates baselines on demand; `uptime.yml` pings production hourly; `bundle-size.yml` diffs bundle bytes on PRs. Jobs that install npm packages and produce committed data have read-only repo access; they hand their JSON to `commit-data.yml`, which installs nothing and commits only the listed JSON files.
