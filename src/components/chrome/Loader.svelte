@@ -150,9 +150,9 @@
   >
     {#each lines.slice(0, lineCount) as line (line.ts)}
       <div>
-        <span class="whitespace-pre text-[var(--color-console-signal)]"
-          >{line.ts}</span
-        >
+        <span class="whitespace-pre text-[var(--color-console-signal)]">
+          {line.ts}
+        </span>
         {#if line.tag}
           <span class="text-[var(--color-console-warn)]">{line.tag}:</span>
         {/if}

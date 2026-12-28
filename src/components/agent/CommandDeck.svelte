@@ -3,7 +3,6 @@
   import { SvelteSet } from 'svelte/reactivity';
   import { get } from 'svelte/store';
 
-  import type { Chat } from '@ai-sdk/svelte';
   import { navigate } from 'astro:transitions/client';
   import {
     setFocus,
@@ -34,6 +33,7 @@
   import { formatRagTrace, type RagQueryResult } from '../../lib/rag';
   import { fly, prefersReducedMotion } from '../../lib/reduced-motion';
   import { chatErrorNotice } from '../../lib/chat-guard';
+  import type { AgentChat } from '../../lib/agent-chat.svelte';
 
   const SCENE_TARGETS = ['hero', 'about', 'stack', 'projects', 'contact'];
 
@@ -198,43 +198,30 @@
     open_resume: () => window.open(personalInfo.resumeUrl, '_blank'),
   };
 
-  let chat = $state<Chat | null>(null);
-  let chatPromise: Promise<Chat> | null = null;
+  let chat = $state<AgentChat | null>(null);
+  let chatPromise: Promise<AgentChat> | null = null;
 
   // Memoized; a failed import clears the cache so the next attempt retries.
-  function ensureChat(): Promise<Chat> {
-    chatPromise ??= import('../../lib/agent-chat')
-      .then(({ createAgentChat }) =>
-        createAgentChat({
+  function ensureChat(): Promise<AgentChat> {
+    chatPromise ??= import('../../lib/agent-chat.svelte').then(
+      ({ AgentChat }) => {
+        chat = new AgentChat({
           onToolCall: ({ toolCall }) => {
-            const payload = toolCall as {
-              toolName: string;
-              args?: unknown;
-              arguments?: unknown;
-              input?: unknown;
-            };
-            const args = (payload.args ??
-              payload.arguments ??
-              payload.input ??
-              {}) as ToolCallArgs;
-            toolCallHandlers[payload.toolName]?.(args);
+            const args = (toolCall.input ?? {}) as ToolCallArgs;
+            toolCallHandlers[toolCall.toolName]?.(args);
           },
           onError: (err) => {
             console.error('[CommandDeck] agent error:', err);
             agentNotice = chatErrorNotice(err);
           },
-        }),
-      )
-      .then(
-        (created) => {
-          chat = created;
-          return created;
-        },
-        (err) => {
-          chatPromise = null;
-          throw err;
-        },
-      );
+        });
+        return chat;
+      },
+      (err) => {
+        chatPromise = null;
+        throw err;
+      },
+    );
     return chatPromise;
   }
 
@@ -381,7 +368,7 @@
     open();
     agentNotice = '';
     inputValue = '';
-    let agent: Chat;
+    let agent: AgentChat;
     try {
       agent = await ensureChat();
     } catch (err) {
@@ -623,8 +610,9 @@
           onclick={close}
           aria-label="Collapse command deck"
           class="rounded px-1.5 py-0.5 font-mono text-[10px] text-[var(--color-console-text-dim)] transition-colors hover:text-[var(--color-console-text)]"
-          >esc</button
         >
+          esc
+        </button>
       </div>
       {#if showBootLog}
         <!-- Boot log plays once per session before the shell/chat surface. -->
@@ -710,8 +698,10 @@
   >
     <span
       class="font-mono text-sm text-[var(--color-console-signal)]"
-      aria-hidden="true">›</span
+      aria-hidden="true"
     >
+      ›
+    </span>
     <input
       id="command-deck-input"
       name="command-deck-input"
@@ -744,14 +734,15 @@
       aria-label="Command deck — type a slash-command or ask about Jared"
     />
     {#if isLoading}
-      <span class="font-mono text-[11px] text-[var(--color-console-signal)]/60"
-        >thinking…</span
-      >
+      <span class="font-mono text-[11px] text-[var(--color-console-signal)]/60">
+        thinking…
+      </span>
     {/if}
     <kbd
       class="hidden rounded border border-[var(--color-console-line)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--color-console-text-dim)] sm:inline"
-      >{shortcut}</kbd
     >
+      {shortcut}
+    </kbd>
   </form>
 
   {#if completionCandidates.length > 1}

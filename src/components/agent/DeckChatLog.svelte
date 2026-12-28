@@ -51,8 +51,9 @@
     <div class="flex flex-col gap-1">
       <span
         class="text-[10px] tracking-[0.18em] text-[var(--color-console-text-dim)] uppercase"
-        >system</span
       >
+        system
+      </span>
       <span
         class="mt-1 inline-block h-3.5 w-1.5 animate-pulse bg-[var(--color-console-signal)]"
       ></span>

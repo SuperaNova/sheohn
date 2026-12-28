@@ -20,6 +20,11 @@ import {
   isLoopbackAddress,
   type ChatAdmission,
 } from '../../lib/chat-guard';
+import {
+  CHAT_MAX_BODY_BYTES,
+  CHAT_MAX_MESSAGES,
+  CHAT_MAX_TEXT_LENGTH,
+} from '../../lib/chat-history';
 import { SYSTEM_PROMPT } from '../../lib/prompts';
 import { personalInfo } from '../../data/personalInfo';
 import { siteNotice } from '../../data/site-notice';
@@ -113,23 +118,19 @@ const google = createGoogleGenerativeAI({
 // survives toTextOnlyMessages. Roles exclude `system` so a caller can't override SYSTEM_PROMPT.
 const ChatPartSchema = z.looseObject({
   type: z.string().max(64),
-  text: z.string().max(4000).optional(),
+  text: z.string().max(CHAT_MAX_TEXT_LENGTH).optional(),
 });
 
 const ChatMessageSchema = z.object({
   id: z.string().max(100).optional(),
   role: z.enum(['user', 'assistant']),
-  content: z.string().max(4000).optional(),
+  content: z.string().max(CHAT_MAX_TEXT_LENGTH).optional(),
   parts: z.array(ChatPartSchema).max(64).optional(),
 });
 
 const ChatBodySchema = z.object({
-  messages: z.array(ChatMessageSchema).min(1).max(24),
+  messages: z.array(ChatMessageSchema).min(1).max(CHAT_MAX_MESSAGES),
 });
-
-// Hard cap on the raw request body — a cheap DoS guard so a caller can't
-// inflate the LLM context (and the bill) with a giant payload.
-const MAX_BODY_BYTES = 32_000;
 
 let reviewedOnPromise: Promise<string> | undefined;
 
@@ -198,7 +199,7 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
   if (
     isDeclaredBodyTooLarge(
       request.headers.get('content-length'),
-      MAX_BODY_BYTES,
+      CHAT_MAX_BODY_BYTES,
     )
   ) {
     return new Response('Payload Too Large', { status: 413 });
@@ -215,7 +216,7 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
   if (!entry.admit) return rejectChat(entry);
 
   // Parsed before admission so malformed requests can't spend the shared budgets.
-  const raw = await readBodyCapped(request, MAX_BODY_BYTES);
+  const raw = await readBodyCapped(request, CHAT_MAX_BODY_BYTES);
   if (raw === null) {
     return new Response('Payload Too Large', { status: 413 });
   }

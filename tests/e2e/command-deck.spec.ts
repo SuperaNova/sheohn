@@ -202,6 +202,47 @@ test.describe('Command deck', () => {
     }
   });
 
+  test('applies a tool call and then shows the reply text', async ({
+    page,
+  }) => {
+    const body = [
+      { type: 'start' },
+      { type: 'start-step' },
+      {
+        type: 'tool-input-available',
+        toolCallId: 'theme-call',
+        toolName: 'set_theme',
+        input: { mode: 'light' },
+      },
+      {
+        type: 'tool-output-available',
+        toolCallId: 'theme-call',
+        output: { mode: 'light' },
+      },
+      { type: 'finish-step' },
+      { type: 'start-step' },
+      { type: 'text-start', id: '0' },
+      { type: 'text-delta', id: '0', delta: 'Lights are on.' },
+      { type: 'text-end', id: '0' },
+      { type: 'finish-step' },
+      { type: 'finish' },
+    ]
+      .map(sse)
+      .join('');
+    await page.route('**/api/chat', (route) =>
+      route.fulfill({ status: 200, contentType: 'text/event-stream', body }),
+    );
+    await page.goto('/?theme=dark');
+    await waitForDeck(page);
+    await expect(page.locator('html')).toHaveClass(/\bdark\b/);
+
+    await deckInput(page).fill('turn the lights on please');
+    await deckInput(page).press('Enter');
+
+    await expect(deck(page).getByText('Lights are on.')).toBeVisible();
+    await expect(page.locator('html')).not.toHaveClass(/\bdark\b/);
+  });
+
   test('persists recommended chips after a conversation starts', async ({
     page,
   }) => {

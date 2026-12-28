@@ -23,12 +23,12 @@
   {#each log as entry, i (i)}
     <div class="flex flex-col gap-0.5">
       <p class="flex items-start gap-1.5">
-        <span class="text-[var(--color-console-signal)]" aria-hidden="true"
-          >›</span
-        >
-        <span class="break-all text-[var(--color-console-text)]"
-          >{entry.command}</span
-        >
+        <span class="text-[var(--color-console-signal)]" aria-hidden="true">
+          ›
+        </span>
+        <span class="break-all text-[var(--color-console-text)]">
+          {entry.command}
+        </span>
       </p>
       {#each entry.lines as line, j (j)}
         <p
