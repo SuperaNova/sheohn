@@ -31,7 +31,8 @@
   {#if showHint}
     <span
       class="ml-auto hidden font-mono text-[10px] text-[var(--color-console-text-dim)] sm:inline"
-      >←→ pick · ↵ run</span
     >
+      ←→ pick · ↵ run
+    </span>
   {/if}
 </div>
