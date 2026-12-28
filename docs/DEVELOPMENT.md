@@ -33,7 +33,7 @@ Badges read the committed history under [`data/`](../data); each shows "invalid"
 | `npm run check`              | `astro check` (TS strict + Astro)                                                 |
 | `npm run check:svelte`       | `svelte-check` over components (deeper `.svelte` types than `astro check`)        |
 | `npm run knip`               | Unused files / exports / dependencies                                             |
-| `npm run secretlint`         | Scan the repo for committed secrets                                               |
+| `npm run secretlint`         | Scan the repo for committed secrets and phone numbers                             |
 | `npm run test:unit`          | Vitest in watch mode                                                              |
 | `npm run test:unit:coverage` | Vitest single-run with v8 coverage report                                         |
 | `npm run test:e2e`           | Playwright end-to-end                                                             |

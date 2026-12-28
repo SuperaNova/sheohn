@@ -41,7 +41,7 @@ test.describe('Projects', () => {
 });
 
 test.describe('PDF embed on demand', () => {
-  const pdfPattern = /AniMoIntelliJaysAPACSolutionsChallenge\.pdf/;
+  const pdfPattern = /Crucible\.pdf/;
 
   test('desktop loads the PDF only after clicking Load document', async ({
     page,
@@ -51,22 +51,22 @@ test.describe('PDF embed on demand', () => {
       if (pdfPattern.test(request.url())) pdfRequests.push(request.url());
     });
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto('/projects/animo');
+    await page.goto('/projects/crucible');
 
     const button = page.getByRole('button', { name: 'Load document' });
     await button.scrollIntoViewIfNeeded();
     await expect(button).toBeVisible();
-    await expect(page.locator('iframe[title="AniMo Pitch Deck"]')).toHaveCount(
-      0,
-    );
+    await expect(
+      page.locator('iframe[title="Crucible Architecture Deck"]'),
+    ).toHaveCount(0);
     expect(pdfRequests).toHaveLength(0);
 
     // A click before the island hydrates is lost.
     await page.locator('astro-island:not([ssr])', { has: button }).waitFor();
     await button.click();
-    await expect(page.locator('iframe[title="AniMo Pitch Deck"]')).toHaveCount(
-      1,
-    );
+    await expect(
+      page.locator('iframe[title="Crucible Architecture Deck"]'),
+    ).toHaveCount(1);
   });
 
   test('mobile never mounts the iframe', async ({ page }) => {
@@ -75,12 +75,12 @@ test.describe('PDF embed on demand', () => {
       if (pdfPattern.test(request.url())) pdfRequests.push(request.url());
     });
     await page.setViewportSize({ width: 390, height: 800 });
-    await page.goto('/projects/animo');
+    await page.goto('/projects/crucible');
     await page.getByText('Open document ↗').scrollIntoViewIfNeeded();
 
-    await expect(page.locator('iframe[title="AniMo Pitch Deck"]')).toHaveCount(
-      0,
-    );
+    await expect(
+      page.locator('iframe[title="Crucible Architecture Deck"]'),
+    ).toHaveCount(0);
     expect(pdfRequests).toHaveLength(0);
   });
 });

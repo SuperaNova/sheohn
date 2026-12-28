@@ -46,6 +46,11 @@
     },
   }: { bootInfo?: BootInfo } = $props();
 
+  const { resumeUrl } = personalInfo;
+  function openResume() {
+    if (resumeUrl) window.open(resumeUrl, '_blank');
+  }
+
   // Deterministic `/` commands: instant and offline.
   type DeckCommand = { name: string; label: string; run: () => void };
   const commands: DeckCommand[] = [
@@ -54,11 +59,9 @@
     { name: 'about', label: 'Go to about', run: () => goto('/about') },
     { name: 'contact', label: 'Go to contact', run: () => goto('/#contact') },
     { name: 'theme', label: 'Toggle dark / light', run: () => toggleTheme() },
-    {
-      name: 'resume',
-      label: 'Open résumé (pdf)',
-      run: () => window.open(personalInfo.resumeUrl, '_blank'),
-    },
+    ...(resumeUrl
+      ? [{ name: 'resume', label: 'Open résumé (pdf)', run: openResume }]
+      : []),
     {
       name: 'trace',
       label: 'Replay last RAG retrieval trace',
@@ -197,7 +200,7 @@
     set_theme: (args) => {
       if (args.mode === 'light' || args.mode === 'dark') setTheme(args.mode);
     },
-    open_resume: () => window.open(personalInfo.resumeUrl, '_blank'),
+    open_resume: openResume,
   };
 
   let chat = $state<AgentChat | null>(null);
@@ -329,7 +332,7 @@
       },
       navigate: goto,
       toggleTheme: () => toggleTheme(),
-      openResume: () => window.open(personalInfo.resumeUrl, '_blank'),
+      openResume,
       closeDeck: close,
       clearOutput: () => {
         shellLog = [];
