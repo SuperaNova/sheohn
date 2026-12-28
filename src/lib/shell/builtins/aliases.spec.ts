@@ -1,6 +1,15 @@
 import { expect, test, vi } from 'vitest';
 import type { ShellCtx } from '../registry';
-import { home, projects, about, now, contact, theme, resume } from './aliases';
+import {
+  home,
+  projects,
+  about,
+  now,
+  contact,
+  theme,
+  resume,
+  resumeCommands,
+} from './aliases';
 
 function makeCtx(): ShellCtx {
   return {
@@ -58,4 +67,9 @@ test('resume opens the résumé without navigating', () => {
   resume.run([], ctx);
   expect(ctx.openResume).toHaveBeenCalledOnce();
   expect(ctx.navigate).not.toHaveBeenCalled();
+});
+
+test('the resume command exists only when there is a resume', () => {
+  expect(resumeCommands('https://example.com/resume.pdf')).toEqual([resume]);
+  expect(resumeCommands(null)).toEqual([]);
 });

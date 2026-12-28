@@ -58,10 +58,10 @@ const bootCommitSha = getBootInfo().commitSha;
               <li class="flex items-center gap-3">
                 <span class="text-xs text-[var(--color-tertiary)]">a.</span>
                 <a
-                  href="mailto:jared.acebes@gmail.com"
+                  href={`mailto:${personalInfo.email}`}
                   class="inline-flex items-center text-[var(--color-on-surface)] transition hover:text-[var(--color-tertiary)] pointer-coarse:min-h-[44px]"
                 >
-                  jared.acebes@gmail.com
+                  {personalInfo.email}
                 </a>
               </li>
               <li class="flex items-center gap-3">

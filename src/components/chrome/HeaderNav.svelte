@@ -5,17 +5,16 @@
   import ThemeToggle from './ThemeToggle.svelte';
   import { personalInfo } from '../../data/personalInfo';
 
+  const { resumeUrl } = personalInfo;
+
   const navItems = [
     { id: 'home', label: 'home', path: '/' },
     { id: 'projects', label: 'projects', path: '/projects' },
     { id: 'about', label: 'about', path: '/about' },
     { id: 'now', label: 'now', path: '/now' },
-    {
-      id: 'resume',
-      label: 'resume',
-      path: personalInfo.resumeUrl,
-      external: true,
-    },
+    ...(resumeUrl
+      ? [{ id: 'resume', label: 'resume', path: resumeUrl, external: true }]
+      : []),
   ];
 
   let activeId = $state('');

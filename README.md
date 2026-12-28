@@ -27,7 +27,7 @@ Prefer your own tooling? There's a read-only MCP server too, so Claude Code, Cur
 
 ## find me
 
-[LinkedIn](https://www.linkedin.com/in/jared-sheohn-acebes-316aab297) · [Resume](https://aleda1faaxt35aum.public.blob.vercel-storage.com/Acebes_Jared_Resume.pdf) · or just ask the terminal.
+[LinkedIn](https://www.linkedin.com/in/jared-sheohn-acebes-316aab297) · [Website](https://www.sheohn.dev) · or just ask the terminal.
 
 ---
 

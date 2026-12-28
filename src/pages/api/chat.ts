@@ -27,6 +27,7 @@ import {
 } from '../../lib/chat-history';
 import { SYSTEM_PROMPT } from '../../lib/prompts';
 import { personalInfo } from '../../data/personalInfo';
+import { resumeContext, resumeTools } from '../../lib/chat-resume';
 import { siteNotice } from '../../data/site-notice';
 import { freshnessNote } from '../../lib/stale-notice';
 import type { RagQueryResult } from '../../lib/rag';
@@ -262,7 +263,10 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
     .map((c) => `- ${c.title} (slug: "${c.slug}") — ${c.summary}`)
     .join('\n')}`;
 
-  const resumeContext = `\n\nJARED'S RESUME URL: ${personalInfo.resumeUrl}`;
+  const resumeNote = resumeContext(personalInfo.resumeUrl, {
+    email: personalInfo.email,
+    linkedin: personalInfo.socials.linkedin,
+  });
   reviewedOnPromise ??= loadReviewedOn().catch((e: unknown) => {
     reviewedOnPromise = undefined;
     throw e;
@@ -290,7 +294,7 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
         },
       },
     ),
-    system: SYSTEM_PROMPT + caseStudyContext + resumeContext + freshnessContext,
+    system: SYSTEM_PROMPT + caseStudyContext + resumeNote + freshnessContext,
     messages,
     stopWhen: stepCountIs(CHAT_MAX_STEPS),
     // The last step may not call tools, so a turn always ends in text.
@@ -358,14 +362,7 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
               };
         },
       }),
-      open_resume: tool({
-        description:
-          "Open Jared's resume (CV) PDF in a new tab. Call this whenever the user asks to see his resume. CRITICAL: You MUST also output a clickable markdown link to his resume in your text response just in case their browser blocks the popup. Format it EXACTLY like this: [Click here to view resume](URL_FROM_SYSTEM_CONTEXT) — NEVER output the raw naked URL string.",
-        inputSchema: z.object({}),
-        execute: async () => {
-          return { status: 'opening_resume', url: personalInfo.resumeUrl };
-        },
-      }),
+      ...resumeTools(personalInfo.resumeUrl),
       focus_section: tool({
         description:
           'Pan the website to a section and spotlight it for the visitor (dims everything else). Call this to physically direct attention BEFORE answering — e.g. when introducing Jared (about), discussing his skills (stack), his work (projects), or how to reach him (contact). Use sparingly: one section per turn.',
