@@ -6,11 +6,11 @@
     "helpers:pinGitHubActionDigests"
   ],
   "labels": ["dependencies"],
-  "baseBranches": ["dev"],
+  "baseBranchPatterns": ["dev"],
   "minimumReleaseAge": "7 days",
   "versioning": "npm",
   "schedule": ["before 6am on monday"],
-  "prConcurrentLimit": 2,
+  "prConcurrentLimit": 8,
   "prHourlyLimit": 0,
   "rebaseWhen": "conflicted",
 
@@ -25,12 +25,6 @@
       "description": "Hold TypeScript below typescript-eslint's supported ceiling",
       "matchPackageNames": ["typescript"],
       "allowedVersions": "<6.1"
-    },
-
-    {
-      "description": "Hold zod below 4.5: 4.6 defeats tree-shaking of the AI SDK's zod v3 path and adds ~7.5 kB to the chat chunk",
-      "matchPackageNames": ["zod"],
-      "allowedVersions": "<4.5"
     },
 
     {
@@ -86,7 +80,7 @@
     },
 
     {
-      "description": "AI SDK: affects the chat chunk, check size-limit",
+      "description": "AI SDK: runs the chat endpoint, manual merge",
       "matchPackageNames": ["ai", "@ai-sdk/**"],
       "matchUpdateTypes": ["minor", "patch", "pin", "digest"],
       "groupName": "ai sdk",
@@ -138,12 +132,19 @@
     },
 
     {
-      "description": "One PR per major update - manual review required, never grouped",
+      "description": "Majors: never grouped, opened only when ticked on the dashboard",
       "matchUpdateTypes": ["major"],
+      "dependencyDashboardApproval": true,
       "automerge": false,
       "labels": ["dependencies", "major-update"]
     }
   ],
+
+  "lockFileMaintenance": {
+    "enabled": true,
+    "automerge": false,
+    "schedule": ["* 0-5 1 * *"]
+  },
 
   "vulnerabilityAlerts": {
     "enabled": true,
