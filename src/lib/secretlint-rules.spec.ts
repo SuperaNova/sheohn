@@ -1,8 +1,10 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { PHONE_LOOKALIKES, PHONE_SAMPLES } from '../../tests/phone-samples';
+import { PH_MOBILE_PATTERN } from './phone-pattern';
 
 // Runs the repo's real .secretlintrc.json. Fake keys are assembled at runtime so this
 // file itself never matches a pattern.
@@ -17,12 +19,14 @@ const LEAKS: Record<string, string> = {
   'a Resend key': `RESEND_API_KEY=${'re' + '_'}${filler(24)}`,
   'an Upstash token assignment': `${'UPSTASH_REDIS_REST' + '_TOKEN'}="${filler(40)}"`,
   'a Vercel bypass secret assignment': `${'VERCEL_AUTOMATION_BYPASS' + '_SECRET'}: ${filler(32)}`,
+  ...PHONE_SAMPLES,
 };
 const CLEAN: Record<string, string> = {
   'an empty env template':
     'UPSTASH_REDIS_REST_TOKEN=\nUPSTASH_VECTOR_REST_URL=\nRESEND_API_KEY=\n',
   'ordinary code that names the variables':
     'const token = process.env.UPSTASH_REDIS_REST_TOKEN;\n',
+  ...PHONE_LOOKALIKES,
 };
 
 interface SecretlintResult {
@@ -77,6 +81,11 @@ const isFlagged = (label: string) =>
   flaggedFiles.has(resolve(fileFor.get(label) ?? ''));
 
 describe('.secretlintrc.json', () => {
+  test('carries the same phone pattern as the output guard', () => {
+    const config = readFileSync(join(REPO_ROOT, '.secretlintrc.json'), 'utf8');
+    expect(config).toContain(JSON.stringify(`/${PH_MOBILE_PATTERN.source}/`));
+  });
+
   test.each(Object.keys(LEAKS))('flags %s', (label) => {
     expect(isFlagged(label)).toBe(true);
   });

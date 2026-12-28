@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
+import { starters } from '../../src/data/starters';
 import { INDEX_UNAVAILABLE_MESSAGE } from '../../src/lib/shell/builtins/search';
 import { scriptSrcTokens } from '../../src/lib/csp-hashes';
 
@@ -97,7 +98,7 @@ test.describe('Tightened CSP', () => {
       await deckInput(page).blur();
       await deckInput(page).focus();
       await expect(
-        deck(page).getByRole('button', { name: /show me his resume/i }),
+        deck(page).getByRole('button', { name: starters[0]!.label }),
       ).toBeVisible();
     }).toPass({ timeout: 15000 });
     await page.keyboard.press('Escape');

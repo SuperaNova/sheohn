@@ -5,9 +5,18 @@ import { registerCommand, type Command } from '../registry';
 import { pwd, ls, cd, cat } from './fs';
 import { echo, grep } from './text';
 import { help, man, clear, history } from './misc';
-import { home, projects, about, now, contact, theme, resume } from './aliases';
+import {
+  home,
+  projects,
+  about,
+  now,
+  contact,
+  theme,
+  resumeCommands,
+} from './aliases';
 import { search } from './search';
 import { trace } from './trace';
+import { personalInfo } from '../../../data/personalInfo';
 
 const allBuiltins: Command[] = [
   pwd,
@@ -27,7 +36,7 @@ const allBuiltins: Command[] = [
   now,
   contact,
   theme,
-  resume,
+  ...resumeCommands(personalInfo.resumeUrl),
   trace,
 ];
 

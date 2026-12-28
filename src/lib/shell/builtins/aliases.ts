@@ -39,3 +39,7 @@ export const resume: Command = {
     return { lines: ['opening résumé…'] };
   },
 };
+
+export function resumeCommands(resumeUrl: string | null): Command[] {
+  return resumeUrl ? [resume] : [];
+}
