@@ -25,12 +25,14 @@
       >
         <span
           class="font-mono text-xs tracking-wide text-[var(--color-on-surface-muted)]"
-          >{caption}</span
         >
+          {caption}
+        </span>
         <span
           class="font-mono text-[11px] tracking-wide text-[var(--color-on-surface-muted)]"
-          >{fileName}</span
         >
+          {fileName}
+        </span>
         <button
           type="button"
           onclick={() => (requested = true)}
@@ -75,8 +77,9 @@
   <div class="flex flex-col items-center gap-4 px-6 py-10 md:hidden">
     <span
       class="font-mono text-xs tracking-wide text-[var(--color-on-surface-muted)]"
-      >{caption}</span
     >
+      {caption}
+    </span>
     <a
       href={src}
       target="_blank"
@@ -87,8 +90,9 @@
     </a>
     <span
       class="font-mono text-[11px] tracking-wide text-[var(--color-on-surface-muted)]"
-      >opens {fileName} in a new tab</span
     >
+      opens {fileName} in a new tab
+    </span>
   </div>
 
   <div

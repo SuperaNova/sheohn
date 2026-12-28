@@ -214,9 +214,13 @@
           onclick={copyName}
           onkeydown={onNameKeydown}
         >
-          <span class="hero-name-hint" class:visible={copied} aria-hidden="true"
-            >copied</span
+          <span
+            class="hero-name-hint"
+            class:visible={copied}
+            aria-hidden="true"
           >
+            copied
+          </span>
           {#if nameParts}
             {nameParts.before}<br />
             <em>{nameParts.accent}</em>
@@ -225,9 +229,9 @@
             {personalInfo.name}
           {/if}
         </h1>
-        <span id="hero-name-copy-hint" class="sr-only"
-          >Copy name to clipboard</span
-        >
+        <span id="hero-name-copy-hint" class="sr-only">
+          Copy name to clipboard
+        </span>
 
         <p
           style:transition-delay="240ms"
@@ -257,13 +261,16 @@
           >
             <span
               aria-hidden="true"
-              class="font-mono text-[var(--color-on-cta-accent)]">›</span
+              class="font-mono text-[var(--color-on-cta-accent)]"
             >
+              ›
+            </span>
             Ask the system
             <kbd
               class="ml-1 hidden rounded border border-white/20 px-1.5 py-0.5 font-mono text-[10px] text-[var(--color-on-cta)]/70 sm:inline"
-              >{shortcut}</kbd
             >
+              {shortcut}
+            </kbd>
           </button>
           <a
             href="#contact"
@@ -289,8 +296,9 @@
                 <span
                   aria-hidden="true"
                   class="text-[var(--color-tertiary)] transition-transform group-hover:translate-x-0.5"
-                  >›</span
                 >
+                  ›
+                </span>
                 {s.label}
               </button>
             </li>

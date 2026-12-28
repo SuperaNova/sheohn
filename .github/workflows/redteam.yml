@@ -12,9 +12,10 @@ jobs:
   redteam:
     name: Run promptfoo red team, record history
     runs-on: ubuntu-latest
-    # Commits data/redteam-history/** back to main.
     permissions:
-      contents: write
+      contents: read
+    outputs:
+      run: ${{ steps.gate.outputs.run }}
     # Secrets are scoped to the steps that need them, so install scripts never see them.
     steps:
       - name: Skip unless first Monday of the month
@@ -31,6 +32,8 @@ jobs:
       - name: Checkout repository
         if: steps.gate.outputs.run == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js
         if: steps.gate.outputs.run == 'true'
@@ -84,15 +87,29 @@ jobs:
         if: steps.gate.outputs.run == 'true'
         run: npx tsx scripts/redteam-history.ts
 
-      - name: Commit red team history back to main
+      - name: Stage data for the commit job
         if: steps.gate.outputs.run == 'true'
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add data/redteam-history
-          if git diff --cached --quiet; then
-            echo "No redteam-history changes to commit."
-          else
-            git commit -m "chore(redteam): monthly red-team run $(date -u +%Y-%m-%d)"
-            git push
-          fi
+          mkdir -p "$RUNNER_TEMP/commit-data"
+          cp -R --parents data/redteam-history "$RUNNER_TEMP/commit-data"
+
+      - name: Upload data for the commit job
+        if: steps.gate.outputs.run == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: commit-data
+          path: ${{ runner.temp }}/commit-data
+          if-no-files-found: error
+          retention-days: 14
+
+  commit:
+    name: Commit red team history
+    needs: redteam
+    if: needs.redteam.outputs.run == 'true'
+    permissions:
+      contents: write
+    uses: ./.github/workflows/commit-data.yml
+    with:
+      artifact: commit-data
+      paths: data/redteam-history
+      message: 'chore(redteam): monthly red-team run'

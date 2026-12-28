@@ -14,13 +14,17 @@ jobs:
   eval:
     name: Run eval:agent, record history, flag regressions
     runs-on: ubuntu-latest
-    # Commits data/eval-history/** back to main and opens/comments on issues.
     permissions:
-      contents: write
-      issues: write
+      contents: read
+    outputs:
+      suite: ${{ steps.eval.outcome }}
+      has_regression: ${{ steps.regression.outputs.has_regression }}
+      issue_title: ${{ steps.regression.outputs.issue_title }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
@@ -46,10 +50,8 @@ jobs:
         # backends from that locally-booted dev server.
         #
         # continue-on-error: a failing/regressed eval run must NOT skip the
-        # history-recording, commit-back, and regression-issue steps below —
-        # those are the whole point of this workflow. The final step in this
-        # job re-fails the workflow run if this step failed, so failures are
-        # still visible.
+        # history-recording steps below or the commit and report jobs. The
+        # verdict job fails the workflow run if this step failed.
         continue-on-error: true
         run: npm run eval:agent -- --reporter=json
         env:
@@ -75,10 +77,60 @@ jobs:
         id: regression
         run: npx tsx scripts/check-eval-regression.ts | tee "$RUNNER_TEMP/regression-body.md"
 
-      - name: Ensure the eval-regression label exists
+      - name: Upload the regression report
         if: steps.regression.outputs.has_regression == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: regression-body
+          path: ${{ runner.temp }}/regression-body.md
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Run Lighthouse CI against production
+        id: lighthouse
+        # Same continue-on-error rationale as the eval step above: a failed
+        # "error"-level assertion (e.g. an accessibility dip) must not skip
+        # recording the history below.
+        continue-on-error: true
+        run: npm run lighthouse:live
+
+      - name: Record Lighthouse score history
+        run: npx tsx scripts/lh-history.ts
+
+      - name: Stage data for the commit job
+        run: |
+          mkdir -p "$RUNNER_TEMP/commit-data"
+          # lighthouse-history may be absent after a failed run.
+          for path in data/eval-history data/lighthouse-history; do
+            if [ -e "$path" ]; then cp -R --parents "$path" "$RUNNER_TEMP/commit-data"; fi
+          done
+
+      - name: Upload data for the commit job
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: commit-data
+          path: ${{ runner.temp }}/commit-data
+          if-no-files-found: error
+          retention-days: 14
+
+  report:
+    name: Open or update the regression issue
+    needs: eval
+    if: ${{ !cancelled() && needs.eval.outputs.has_regression == 'true' }}
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Download the regression report
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: regression-body
+          path: ${{ runner.temp }}
+
+      - name: Ensure the eval-regression label exists
         run: |
           gh label create eval-regression \
             --color d73a4a \
@@ -86,10 +138,8 @@ jobs:
             --force
 
       - name: Open or update the regression issue
-        if: steps.regression.outputs.has_regression == 'true'
         env:
-          GH_TOKEN: ${{ github.token }}
-          ISSUE_TITLE: ${{ steps.regression.outputs.issue_title }}
+          ISSUE_TITLE: ${{ needs.eval.outputs.issue_title }}
         run: |
           existing=$(gh issue list --label eval-regression --state open --json number --jq '.[0].number // empty')
           if [ -n "$existing" ]; then
@@ -103,31 +153,25 @@ jobs:
               --body-file "$RUNNER_TEMP/regression-body.md"
           fi
 
-      - name: Run Lighthouse CI against production
-        id: lighthouse
-        # Same continue-on-error rationale as the eval step above: a failed
-        # "error"-level assertion (e.g. an accessibility dip) must not skip
-        # recording the history below.
-        continue-on-error: true
-        run: npm run lighthouse:live
+  commit:
+    name: Commit eval + Lighthouse history
+    needs: eval
+    permissions:
+      contents: write
+    uses: ./.github/workflows/commit-data.yml
+    with:
+      artifact: commit-data
+      paths: data/eval-history data/lighthouse-history
+      message: 'chore(eval): weekly eval + lighthouse run'
 
-      - name: Record Lighthouse score history
-        run: npx tsx scripts/lh-history.ts
-
-      - name: Commit eval + Lighthouse history back to main
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add data/eval-history data/lighthouse-history
-          if git diff --cached --quiet; then
-            echo "No eval-history/lighthouse-history changes to commit."
-          else
-            git commit -m "chore(eval): weekly eval + lighthouse run $(date -u +%Y-%m-%d)"
-            git push
-          fi
-
+  verdict:
+    name: Fail the run if the eval suite failed
+    needs: [eval, commit]
+    if: ${{ !cancelled() && needs.eval.outputs.suite == 'failure' }}
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
       - name: Fail the job if the eval suite itself failed
-        if: steps.eval.outcome == 'failure'
         run: |
           echo "eval:agent reported failures — see the eval-history commit and/or eval-regression issue for details."
           exit 1

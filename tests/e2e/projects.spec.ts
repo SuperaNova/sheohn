@@ -61,6 +61,8 @@ test.describe('PDF embed on demand', () => {
     );
     expect(pdfRequests).toHaveLength(0);
 
+    // A click before the island hydrates is lost.
+    await page.locator('astro-island:not([ssr])', { has: button }).waitFor();
     await button.click();
     await expect(page.locator('iframe[title="AniMo Pitch Deck"]')).toHaveCount(
       1,

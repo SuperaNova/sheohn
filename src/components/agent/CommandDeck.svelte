@@ -3,7 +3,6 @@
   import { SvelteSet } from 'svelte/reactivity';
   import { get } from 'svelte/store';
 
-  import type { Chat } from '@ai-sdk/svelte';
   import { navigate } from 'astro:transitions/client';
   import {
     setFocus,
@@ -34,6 +33,7 @@
   import { formatRagTrace, type RagQueryResult } from '../../lib/rag';
   import { fly, prefersReducedMotion } from '../../lib/reduced-motion';
   import { chatErrorNotice } from '../../lib/chat-guard';
+  import type { AgentChat } from '../../lib/agent-chat.svelte';
 
   const SCENE_TARGETS = ['hero', 'about', 'stack', 'projects', 'contact'];
 
@@ -100,8 +100,10 @@
   );
   // In-persona line for a failed agent request; cleared on the next send.
   let agentNotice = $state('');
-  // One queued message: lets the visitor keep typing while a reply streams.
-  let pending = $state<string | null>(null);
+  // Questions not yet sent, oldest first: lets the visitor keep typing while a reply streams.
+  const QUEUE_LIMIT = 5;
+  let queuedQuestions = $state<string[]>([]);
+  let draining = false;
   // Platform-correct shortcut label; SSR-safe default, corrected on mount.
   let shortcut = $state('Ctrl K');
   // Cap for the scrollable list: the mobile keyboard shrinks the visual viewport but not vh/dvh.
@@ -198,43 +200,30 @@
     open_resume: () => window.open(personalInfo.resumeUrl, '_blank'),
   };
 
-  let chat = $state<Chat | null>(null);
-  let chatPromise: Promise<Chat> | null = null;
+  let chat = $state<AgentChat | null>(null);
+  let chatPromise: Promise<AgentChat> | null = null;
 
   // Memoized; a failed import clears the cache so the next attempt retries.
-  function ensureChat(): Promise<Chat> {
-    chatPromise ??= import('../../lib/agent-chat')
-      .then(({ createAgentChat }) =>
-        createAgentChat({
+  function ensureChat(): Promise<AgentChat> {
+    chatPromise ??= import('../../lib/agent-chat.svelte').then(
+      ({ AgentChat }) => {
+        chat = new AgentChat({
           onToolCall: ({ toolCall }) => {
-            const payload = toolCall as {
-              toolName: string;
-              args?: unknown;
-              arguments?: unknown;
-              input?: unknown;
-            };
-            const args = (payload.args ??
-              payload.arguments ??
-              payload.input ??
-              {}) as ToolCallArgs;
-            toolCallHandlers[payload.toolName]?.(args);
+            const args = (toolCall.input ?? {}) as ToolCallArgs;
+            toolCallHandlers[toolCall.toolName]?.(args);
           },
           onError: (err) => {
             console.error('[CommandDeck] agent error:', err);
             agentNotice = chatErrorNotice(err);
           },
-        }),
-      )
-      .then(
-        (created) => {
-          chat = created;
-          return created;
-        },
-        (err) => {
-          chatPromise = null;
-          throw err;
-        },
-      );
+        });
+        return chat;
+      },
+      (err) => {
+        chatPromise = null;
+        throw err;
+      },
+    );
     return chatPromise;
   }
 
@@ -309,19 +298,6 @@
     }
   });
 
-  let wasLoading = false;
-  $effect(() => {
-    const loading = isLoading;
-    untrack(() => {
-      if (wasLoading && !loading && pending && chat) {
-        const next = pending;
-        pending = null;
-        chat.sendMessage({ text: next });
-      }
-      wasLoading = loading;
-    });
-  });
-
   // Immediate pulse on send, before the first token streams.
   const showTyping = $derived(
     isLoading &&
@@ -375,25 +351,36 @@
     inputValue = '';
   }
 
-  async function ask(text: string) {
+  // False when the queue is full; the question then stays in the input.
+  function ask(text: string): boolean {
     const trimmed = text.trim();
-    if (!trimmed) return;
+    if (!trimmed) return false;
     open();
-    agentNotice = '';
-    inputValue = '';
-    let agent: Chat;
+    const accepted = queuedQuestions.length < QUEUE_LIMIT;
+    if (accepted) queuedQuestions.push(trimmed);
+    else if (!inputValue.trim()) inputValue = trimmed;
+    // Also runs when full, so a queue held after an error can restart.
+    drainQueue();
+    return accepted;
+  }
+
+  // Only one drain runs at a time, so a send never overlaps a reply. A failed reply
+  // stops it and keeps the rest queued until the next question.
+  async function drainQueue() {
+    if (draining) return;
+    draining = true;
     try {
-      agent = await ensureChat();
+      const agent = await ensureChat();
+      while (queuedQuestions.length) {
+        agentNotice = '';
+        await agent.sendMessage({ text: queuedQuestions.shift()! });
+        if (agent.status === 'error') break;
+      }
     } catch (err) {
       console.error('[CommandDeck] chat init failed', err);
       agentNotice = chatErrorNotice(err);
-      return;
-    }
-    // Queue input while a reply streams; send when the agent is free.
-    if (isLoading) {
-      pending = trimmed;
-    } else {
-      agent.sendMessage({ text: trimmed });
+    } finally {
+      draining = false;
     }
   }
 
@@ -411,6 +398,10 @@
 
     // Shell first (instant, offline); unrecognized input falls through to the agent.
     const result = await execute(trimmed, buildShellCtx());
+    // Keeps anything typed while the shell was running.
+    const clearSubmitted = () => {
+      if (inputValue.trim() === trimmed) inputValue = '';
+    };
     if (result.recognized) {
       shellHistory = pushHistory(trimmed);
       // `clear` already emptied shellLog; don't re-append.
@@ -424,10 +415,10 @@
           },
         ];
       }
-      inputValue = '';
+      clearSubmitted();
       return;
     }
-    ask(inputValue);
+    if (ask(trimmed)) clearSubmitted();
   }
 
   function onCommandModeKeydown(e: KeyboardEvent) {
@@ -623,8 +614,9 @@
           onclick={close}
           aria-label="Collapse command deck"
           class="rounded px-1.5 py-0.5 font-mono text-[10px] text-[var(--color-console-text-dim)] transition-colors hover:text-[var(--color-console-text)]"
-          >esc</button
         >
+          esc
+        </button>
       </div>
       {#if showBootLog}
         <!-- Boot log plays once per session before the shell/chat surface. -->
@@ -710,8 +702,10 @@
   >
     <span
       class="font-mono text-sm text-[var(--color-console-signal)]"
-      aria-hidden="true">›</span
+      aria-hidden="true"
     >
+      ›
+    </span>
     <input
       id="command-deck-input"
       name="command-deck-input"
@@ -738,20 +732,23 @@
         : undefined}
       aria-autocomplete={commandMode ? 'list' : undefined}
       class="min-w-0 flex-1 bg-transparent font-mono text-[16px] leading-tight text-[var(--color-console-text)] placeholder:text-[var(--color-console-text-dim)] focus:outline-none sm:text-sm"
-      placeholder={pending
-        ? 'queued — sends when the agent is free…'
-        : 'type a command — or ask anything'}
+      placeholder={queuedQuestions.length > 1
+        ? `${queuedQuestions.length} queued — send when the agent is free…`
+        : queuedQuestions.length
+          ? 'queued — sends when the agent is free…'
+          : 'type a command — or ask anything'}
       aria-label="Command deck — type a slash-command or ask about Jared"
     />
     {#if isLoading}
-      <span class="font-mono text-[11px] text-[var(--color-console-signal)]/60"
-        >thinking…</span
-      >
+      <span class="font-mono text-[11px] text-[var(--color-console-signal)]/60">
+        thinking…
+      </span>
     {/if}
     <kbd
       class="hidden rounded border border-[var(--color-console-line)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--color-console-text-dim)] sm:inline"
-      >{shortcut}</kbd
     >
+      {shortcut}
+    </kbd>
   </form>
 
   {#if completionCandidates.length > 1}

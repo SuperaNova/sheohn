@@ -6,6 +6,7 @@ import {
   isKillSwitchOn,
   isLoopbackAddress,
   rejectionReasonFromError,
+  REPLY_CUT_OFF,
   type LimitOutcome,
 } from './chat-guard';
 
@@ -205,6 +206,12 @@ describe('rejection errors', () => {
     expect(chatErrorNotice(rejection('quota'))).toMatch(/today's limit/);
     expect(chatErrorNotice(rejection('busy'))).toMatch(/swamped/);
     expect(chatErrorNotice(rejection('offline'))).toMatch(/maintenance/);
+  });
+
+  test('says a cut-off reply was cut off', () => {
+    expect(chatErrorNotice(new Error(REPLY_CUT_OFF))).toBe(
+      'The reply got cut off. Try again.',
+    );
   });
 
   test('falls back to the generic line', () => {
