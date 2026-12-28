@@ -68,8 +68,8 @@
   });
 
   function handleKeydown(e: KeyboardEvent) {
-    // Swallow the keystroke so it doesn't reach the focused command input.
-    e.preventDefault();
+    // Never prevented: the key that skips must still reach the command input.
+    if (finished || e.ctrlKey || e.metaKey || e.altKey) return;
     skip();
   }
 </script>
