@@ -33,6 +33,7 @@
   import { formatRagTrace, type RagQueryResult } from '../../lib/rag';
   import { fly, prefersReducedMotion } from '../../lib/reduced-motion';
   import { chatErrorNotice } from '../../lib/chat-guard';
+  import { CHAT_MAX_TEXT_LENGTH } from '../../lib/chat-history';
   import type { AgentChat } from '../../lib/agent-chat.svelte';
 
   const SCENE_TARGETS = ['hero', 'about', 'stack', 'projects', 'contact'];
@@ -712,6 +713,7 @@
     <input
       id="command-deck-input"
       name="command-deck-input"
+      maxlength={CHAT_MAX_TEXT_LENGTH}
       autocomplete="off"
       autocorrect="off"
       autocapitalize="off"

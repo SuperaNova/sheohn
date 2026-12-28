@@ -3,6 +3,7 @@ import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
 import { personalInfo } from '../../src/data/personalInfo';
 import { starters } from '../../src/data/starters';
+import { CHAT_MAX_TEXT_LENGTH } from '../../src/lib/chat-history';
 
 // Covers the deck's keyboard-driven flows. The agent endpoint is mocked (see mockAgent) so the
 // suite is deterministic and never touches Gemini/Upstash.
@@ -196,6 +197,17 @@ test.describe('Command deck', () => {
     await expect(link).toBeVisible();
     await expect(link).toHaveAttribute('href', RESUME_LINK);
     await expect(link).toHaveAttribute('target', '_blank');
+  });
+
+  test('caps typed or pasted text at the chat limit', async ({ page }) => {
+    await page.goto('/');
+    await waitForDeck(page);
+
+    await deckInput(page).focus();
+    // Unlike fill(), insertText is bound by maxlength, as typing and pasting are.
+    await page.keyboard.insertText('a'.repeat(CHAT_MAX_TEXT_LENGTH + 50));
+
+    await expect(deckInput(page)).toHaveValue('a'.repeat(CHAT_MAX_TEXT_LENGTH));
   });
 
   test('typed free-text question gets an agent reply', async ({ page }) => {
