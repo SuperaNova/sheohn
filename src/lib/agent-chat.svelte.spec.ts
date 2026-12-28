@@ -122,6 +122,37 @@ describe('sending', () => {
   });
 });
 
+describe('long conversations', () => {
+  test('posts a window of the history and keeps every message', async () => {
+    const turns = 30;
+    const { chat, fetchMock, onError } = setup(
+      ...Array.from({ length: turns }, (_, i) =>
+        streamResponse(textChunks('0', `answer ${i}`)),
+      ),
+    );
+    for (let i = 0; i < turns; i++) {
+      await chat.sendMessage({ text: `question ${i}` });
+    }
+
+    expect(onError).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledTimes(turns);
+    fetchMock.mock.calls.forEach(([, init], i) => {
+      const { messages } = JSON.parse(init?.body as string) as {
+        messages: UIMessage[];
+      };
+      expect(messages.length).toBeLessThanOrEqual(24);
+      expect(messages[0]!.role).toBe('user');
+      expect(messages.at(-1)!.parts).toEqual([
+        { type: 'text', text: `question ${i}` },
+      ]);
+    });
+    expect(chat.messages).toHaveLength(turns * 2);
+    expect(chat.messages[0]!.parts).toEqual([
+      { type: 'text', text: 'question 0' },
+    ]);
+  });
+});
+
 describe('streaming', () => {
   test('stays submitted until the first visible part, then updates per token', async () => {
     const stream = openResponse();

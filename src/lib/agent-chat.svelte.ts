@@ -1,5 +1,6 @@
 import type { UIMessage, UIMessageChunk } from 'ai';
 import { SvelteMap } from 'svelte/reactivity';
+import { recentTextHistory } from './chat-history';
 import { readChatStream } from './chat-stream';
 
 export type AgentToolCall = Extract<
@@ -49,7 +50,9 @@ export class AgentChat {
       const response = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ messages: this.#textHistory() }),
+        body: JSON.stringify({
+          messages: recentTextHistory(this.messages),
+        }),
       });
       // The body of a rejection carries the reason the deck shows.
       if (!response.ok) throw new Error(await response.text());
@@ -67,18 +70,6 @@ export class AgentChat {
   #nextId(): string {
     this.#messageCount += 1;
     return `message-${this.#messageCount}`;
-  }
-
-  // The server keeps only text, so tool parts would just count against its body cap.
-  #textHistory(): UIMessage[] {
-    return this.messages.flatMap(({ id, role, parts }) => {
-      const textParts = parts.flatMap((part) =>
-        part.type === 'text' && part.text
-          ? [{ type: 'text' as const, text: part.text }]
-          : [],
-      );
-      return textParts.length > 0 ? [{ id, role, parts: textParts }] : [];
-    });
   }
 
   async #readReply(body: ReadableStream<Uint8Array>): Promise<void> {
