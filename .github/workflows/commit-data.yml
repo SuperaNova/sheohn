@@ -38,52 +38,12 @@ jobs:
           path: ${{ runner.temp }}/data
 
       - name: Copy allowed JSON files
-        shell: bash
         env:
           PATHS: ${{ inputs.paths }}
-        run: |
-          set -euo pipefail
-          read -ra allowed <<< "$PATHS"
-          file_list="$RUNNER_TEMP/data-files"
-          copied=0
-          for path in "${allowed[@]}"; do
-            source="$RUNNER_TEMP/data/$path"
-            [ -e "$source" ] || continue
-            # A file rather than a pipe, so a find failure fails the step.
-            find "$source" -type f -print0 > "$file_list"
-            while IFS= read -r -d '' file; do
-              relative="${file#"$RUNNER_TEMP/data/"}"
-              if [[ "$file" != *.json ]] || ! jq -es 'length == 1' "$file" > /dev/null; then
-                echo "::error::Not a valid JSON file: $relative"
-                exit 1
-              fi
-              mkdir -p "$(dirname -- "$relative")"
-              cp -- "$file" "$relative"
-              copied=$((copied + 1))
-            done < "$file_list"
-          done
-          if [ "$copied" -eq 0 ]; then
-            echo "::error::The artifact holds no files under the allowed paths."
-            exit 1
-          fi
+        run: node scripts/commit-data.mjs copy
 
       - name: Commit and push
-        shell: bash
         env:
           PATHS: ${{ inputs.paths }}
           MESSAGE: ${{ inputs.message }}
-        run: |
-          set -euo pipefail
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          read -ra allowed <<< "$PATHS"
-          for path in "${allowed[@]}"; do
-            # git add rejects a path that doesn't exist.
-            if [ -e "$path" ]; then git add -- "$path"; fi
-          done
-          if git diff --cached --quiet; then
-            echo "No data changes to commit."
-          else
-            git commit -m "$MESSAGE $(date -u +%Y-%m-%d)"
-            git push
-          fi
+        run: node scripts/commit-data.mjs push
