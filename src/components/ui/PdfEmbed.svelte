@@ -1,6 +1,7 @@
 <script lang="ts">
   import { fade } from '../../lib/reduced-motion';
   // The iframe mounts only after the visitor clicks Load document; a spinner shows until its load event.
+  // Load document is a real link, so a click before hydration opens the PDF instead of being lost.
 
   let {
     src,
@@ -12,6 +13,13 @@
   let loaded = $state(false);
   // Mobile taps open a new tab with no preview, so surface the filename up front.
   const fileName = $derived(src.split('/').pop() || src);
+
+  function loadInline(e: MouseEvent) {
+    if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)
+      return;
+    e.preventDefault();
+    requested = true;
+  }
 </script>
 
 <div
@@ -33,20 +41,14 @@
         >
           {fileName}
         </span>
-        <button
-          type="button"
-          onclick={() => (requested = true)}
-          class="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-[var(--color-outline-variant)] bg-[var(--color-surface)] px-5 py-3 text-sm font-semibold text-[var(--color-tertiary)] transition hover:text-[var(--color-on-surface)]"
-        >
-          Load document
-        </button>
         <a
           href={src}
           target="_blank"
           rel="noreferrer"
-          class="text-xs font-semibold text-[var(--color-tertiary)] hover:text-[var(--color-on-surface)] hover:underline"
+          onclick={loadInline}
+          class="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-[var(--color-outline-variant)] bg-[var(--color-surface)] px-5 py-3 text-sm font-semibold text-[var(--color-tertiary)] transition hover:text-[var(--color-on-surface)]"
         >
-          Open in a new tab ↗
+          Load document
         </a>
       </div>
     {:else}

@@ -53,20 +53,87 @@ test.describe('PDF embed on demand', () => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto('/projects/crucible');
 
-    const button = page.getByRole('button', { name: 'Load document' });
-    await button.scrollIntoViewIfNeeded();
-    await expect(button).toBeVisible();
+    const link = page.getByRole('link', { name: 'Load document' });
+    await link.scrollIntoViewIfNeeded();
+    await expect(link).toBeVisible();
     await expect(
       page.locator('iframe[title="Crucible Architecture Deck"]'),
     ).toHaveCount(0);
     expect(pdfRequests).toHaveLength(0);
 
-    // A click before the island hydrates is lost.
-    await page.locator('astro-island:not([ssr])', { has: button }).waitFor();
-    await button.click();
+    // Before hydration the link would open a new tab instead.
+    await page.locator('astro-island:not([ssr])', { has: link }).waitFor();
+    await link.click();
     await expect(
       page.locator('iframe[title="Crucible Architecture Deck"]'),
     ).toHaveCount(1);
+  });
+
+  test('a click before hydration opens the PDF in a new tab', async ({
+    page,
+  }) => {
+    let releaseIsland = () => {};
+    const islandHeld = new Promise<void>((resolve) => {
+      releaseIsland = resolve;
+    });
+    await page.route(/\/PdfEmbed\.[^/]*\.js/, async (route) => {
+      await islandHeld;
+      await route.continue();
+    });
+    await page
+      .context()
+      .route(pdfPattern, (route) =>
+        route.fulfill({ contentType: 'text/plain', body: 'stub' }),
+      );
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/projects/crucible', { waitUntil: 'domcontentloaded' });
+
+    const link = page.getByRole('link', { name: 'Load document' });
+    await link.scrollIntoViewIfNeeded();
+    await expect(page.locator('astro-island[ssr]', { has: link })).toHaveCount(
+      1,
+    );
+    const popupPromise = page.waitForEvent('popup');
+    await link.click();
+    await expect(await popupPromise).toHaveURL(pdfPattern);
+    await expect(page).toHaveURL(/\/projects\/crucible/);
+    releaseIsland();
+  });
+
+  test('a modified click keeps the browser default', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/projects/crucible');
+    const link = page.getByRole('link', { name: 'Load document' });
+    await link.scrollIntoViewIfNeeded();
+    await page.locator('astro-island:not([ssr])', { has: link }).waitFor();
+
+    const prevented = await link.evaluate((element) =>
+      ['ctrlKey', 'metaKey', 'shiftKey', 'altKey'].map((modifier) => {
+        let byComponent = true;
+        // Runs after the island's handler, then stops the tab from opening.
+        window.addEventListener(
+          'click',
+          (e) => {
+            byComponent = e.defaultPrevented;
+            e.preventDefault();
+          },
+          { once: true },
+        );
+        element.dispatchEvent(
+          new MouseEvent('click', {
+            bubbles: true,
+            cancelable: true,
+            [modifier]: true,
+          }),
+        );
+        return byComponent;
+      }),
+    );
+
+    expect(prevented).toEqual([false, false, false, false]);
+    await expect(
+      page.locator('iframe[title="Crucible Architecture Deck"]'),
+    ).toHaveCount(0);
   });
 
   test('mobile never mounts the iframe', async ({ page }) => {
