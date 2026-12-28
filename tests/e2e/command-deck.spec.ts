@@ -309,6 +309,174 @@ test.describe('Command deck', () => {
   });
 });
 
+test.describe('Command deck while busy or booting', () => {
+  // The boot log only animates, and so only holds the deck, with motion allowed.
+  async function openOnBootLog(page: Page) {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.goto('/about');
+    await expect(deckInput(page)).toBeVisible();
+    const bootLog = deck(page).getByRole('log', { name: 'Boot sequence' });
+    await expect(async () => {
+      await deckInput(page).blur();
+      await deckInput(page).focus();
+      await expect(bootLog).toBeVisible({ timeout: 1000 });
+    }).toPass({ timeout: 15000 });
+    return bootLog;
+  }
+
+  test('keeps the key press that skips the boot log', async ({ page }) => {
+    const bootLog = await openOnBootLog(page);
+
+    await page.keyboard.press('w');
+    await expect(bootLog).toBeHidden();
+    await page.keyboard.type('hat now');
+    await expect(deckInput(page)).toHaveValue('what now');
+  });
+
+  test('submits on Enter while the boot log plays', async ({ page }) => {
+    await mockAgent(page);
+    const bootLog = await openOnBootLog(page);
+
+    // fill() sends no key events, so the log is still playing when Enter lands.
+    await deckInput(page).fill('What has he built?');
+    await page.keyboard.press('Enter');
+
+    await expect(bootLog).toBeHidden();
+    await expect(deck(page).getByText(/Opening Jared's resume/i)).toBeVisible();
+  });
+
+  const textReply = (text: string) =>
+    [
+      { type: 'start' },
+      { type: 'start-step' },
+      { type: 'text-start', id: '0' },
+      { type: 'text-delta', id: '0', delta: text },
+      { type: 'text-end', id: '0' },
+      { type: 'finish-step' },
+      { type: 'finish' },
+    ]
+      .map(sse)
+      .join('');
+
+  async function submit(page: Page, question: string) {
+    await deckInput(page).fill(question);
+    await deckInput(page).press('Enter');
+    await expect(deckInput(page)).toHaveValue('');
+  }
+
+  test('sends every question typed during a reply, in order', async ({
+    page,
+  }) => {
+    const asked: string[] = [];
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route('**/api/chat', async (route) => {
+      const { messages } = route.request().postDataJSON() as {
+        messages: { parts: { text: string }[] }[];
+      };
+      asked.push(messages.at(-1)!.parts[0]!.text);
+      const answer = `answer ${asked.length}`;
+      await held;
+      await route.fulfill({
+        contentType: 'text/event-stream',
+        body: textReply(answer),
+      });
+    });
+    await page.goto('/');
+    await waitForDeck(page);
+
+    await submit(page, 'first question');
+    await expect.poll(() => asked.length).toBe(1);
+    await submit(page, 'second question');
+    await expect(deckInput(page)).toHaveAttribute(
+      'placeholder',
+      /^queued — sends/,
+    );
+    await submit(page, 'third question');
+    await submit(page, 'fourth question');
+    await expect(deckInput(page)).toHaveAttribute('placeholder', /^3 queued/);
+    expect(asked).toHaveLength(1);
+
+    release();
+    await expect(deck(page).getByText('answer 4')).toBeVisible();
+    expect(asked).toEqual([
+      'first question',
+      'second question',
+      'third question',
+      'fourth question',
+    ]);
+  });
+
+  test('holds the queue after a failure and caps it', async ({ page }) => {
+    const asked: string[] = [];
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route('**/api/chat', async (route) => {
+      const { messages } = route.request().postDataJSON() as {
+        messages: { parts: { text: string }[] }[];
+      };
+      asked.push(messages.at(-1)!.parts[0]!.text);
+      if (asked.length === 1) {
+        await held;
+        await route.fulfill({ status: 500, body: 'Internal Server Error' });
+        return;
+      }
+      await route.fulfill({
+        contentType: 'text/event-stream',
+        body: textReply(`answer ${asked.length}`),
+      });
+    });
+    await page.goto('/');
+    await waitForDeck(page);
+
+    await submit(page, 'question 0');
+    await expect.poll(() => asked.length).toBe(1);
+    for (const n of [1, 2, 3, 4, 5]) await submit(page, `question ${n}`);
+    await deckInput(page).fill('question 6');
+    await deckInput(page).press('Enter');
+    await expect(deckInput(page)).toHaveValue('question 6');
+
+    release();
+    await expect(deck(page).getByRole('status')).toHaveText(
+      /couldn't reach the agent/i,
+    );
+    await expect(deckInput(page)).toHaveAttribute('placeholder', /^5 queued/);
+    expect(asked).toHaveLength(1);
+
+    // Full queue: this press restarts sending and keeps the text for the next one.
+    await deckInput(page).press('Enter');
+    await expect(deck(page).getByText('answer 6')).toBeVisible();
+    await expect(deckInput(page)).toHaveValue('question 6');
+    await deckInput(page).press('Enter');
+    await expect(deck(page).getByText('answer 7')).toBeVisible();
+    expect(asked).toEqual([0, 1, 2, 3, 4, 5, 6].map((n) => `question ${n}`));
+  });
+
+  test('flags a cut-off reply and keeps its partial text', async ({ page }) => {
+    const body = [
+      { type: 'start' },
+      { type: 'start-step' },
+      { type: 'text-start', id: '0' },
+      { type: 'text-delta', id: '0', delta: 'He has built' },
+    ]
+      .map(sse)
+      .join('');
+    await page.route('**/api/chat', (route) =>
+      route.fulfill({ contentType: 'text/event-stream', body }),
+    );
+    await page.goto('/');
+    await waitForDeck(page);
+
+    await deckInput(page).fill('What has he built?');
+    await deckInput(page).press('Enter');
+
+    await expect(deck(page).getByRole('status')).toHaveText(
+      /the reply got cut off/i,
+    );
+    await expect(deck(page).getByText('He has built')).toBeVisible();
+  });
+});
+
 test.describe('Lazy chat transport', () => {
   test('fetches the chat chunk only once the deck is engaged', async ({
     page,
