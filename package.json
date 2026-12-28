@@ -51,7 +51,6 @@
   },
   "dependencies": {
     "@ai-sdk/google": "^3.0.59",
-    "@ai-sdk/svelte": "^4.0.191",
     "@modelcontextprotocol/sdk": "1.32.1",
     "@resvg/resvg-js": "^2.6.2",
     "@upstash/ratelimit": "^2.0.8",
@@ -65,7 +64,7 @@
     "satori": "^0.33.0",
     "svelte": "^5.55.9",
     "tailwindcss": "^4.2.2",
-    "zod": "4.4.3"
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@astrojs/check": "0.9.12",
@@ -84,7 +83,7 @@
     "@size-limit/file": "^12.1.0",
     "@stryker-mutator/core": "^9.6.1",
     "@stryker-mutator/vitest-runner": "^9.6.1",
-    "@sveltejs/vite-plugin-svelte": "7.3.1",
+    "@sveltejs/vite-plugin-svelte": "7.3.3",
     "@tailwindcss/typography": "^0.5.19",
     "@tailwindcss/vite": "^4.2.2",
     "@testing-library/jest-dom": "^6.9.1",

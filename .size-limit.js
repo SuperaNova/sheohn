@@ -9,12 +9,12 @@ export default [
     gzip: true,
     limit: '14.3 KB',
   },
-  // Lazy chunk: AI SDK chat client + transport, loaded when the deck first opens.
+  // Lazy chunk: chat client + stream reader, loaded when the deck first opens.
   {
     name: 'agent-chat',
     path: 'dist/client/_astro/agent-chat.*.js',
     gzip: true,
-    limit: '52 KB',
+    limit: '1.5 KB',
   },
   {
     name: 'HeaderNav',
@@ -148,7 +148,7 @@ export default [
     name: 'svelte-and-astro-runtime',
     path: 'dist/client/_astro/client.????????.js',
     gzip: true,
-    limit: '25.7 KB',
+    limit: '29.4 KB',
   },
   {
     name: 'client-router-script',
@@ -196,6 +196,6 @@ export default [
     name: 'total-client-js',
     path: 'dist/client/_astro/*.js',
     gzip: true,
-    limit: '132 KB',
+    limit: '92 KB',
   },
 ];

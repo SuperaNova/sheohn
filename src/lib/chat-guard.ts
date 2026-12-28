@@ -128,7 +128,7 @@ function isRejectionReason(value: unknown): value is ChatRejectionReason {
   return (CHAT_REJECTION_REASONS as readonly unknown[]).includes(value);
 }
 
-// The AI SDK transport throws Error(responseText) on a non-OK response, so the JSON
+// The chat client throws Error(responseText) on a non-OK response, so the JSON
 // rejection body arrives as the error message.
 export function rejectionReasonFromError(
   error: unknown,
