@@ -1,7 +1,7 @@
 {
   "latest": {
-    "date": "2026-12-21",
-    "commitSha": "428168eff0cfafbd95764a3d4a2269803fe049fa",
+    "date": "2026-12-28",
+    "commitSha": "f02f194073eac6517c20e0bbbf772c2dad31257b",
     "passRate": 100,
     "totalCases": 10,
     "passedCases": 10,
@@ -146,6 +146,18 @@
     {
       "date": "2026-12-21",
       "commitSha": "428168eff0cfafbd95764a3d4a2269803fe049fa",
+      "passRate": 100,
+      "totalCases": 10,
+      "passedCases": 10,
+      "adversarial": {
+        "passRate": 100,
+        "totalCases": 4,
+        "passedCases": 4
+      }
+    },
+    {
+      "date": "2026-12-28",
+      "commitSha": "f02f194073eac6517c20e0bbbf772c2dad31257b",
       "passRate": 100,
       "totalCases": 10,
       "passedCases": 10,
