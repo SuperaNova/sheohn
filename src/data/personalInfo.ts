@@ -1,3 +1,6 @@
+// Off while no resume file is hosted; every resume link and mention follows resumeUrl.
+export const RESUME_AVAILABLE: boolean = false;
+
 export const personalInfo = {
   name: 'Jared Sheohn L. Acebes',
   title: 'Computer Science Student',
@@ -12,12 +15,14 @@ export const personalInfo = {
   bio: 'I build backend systems, AI pipelines and the occasional interpreter, and I run GDG on Campus at CIT-U. Most of what I make goes a bit deeper than it strictly needs to.',
   strategicNote:
     'I care about software that keeps working when the network, the GPU or the budget is smaller than you hoped.',
+  email: 'jared.acebes@gmail.com',
   socials: {
     github: 'https://github.com/SuperaNova',
     linkedin: 'https://www.linkedin.com/in/jared-sheohn-acebes-316aab297',
   },
-  resumeUrl:
-    'https://aleda1faaxt35aum.public.blob.vercel-storage.com/Acebes_Jared_Resume.pdf',
+  resumeUrl: RESUME_AVAILABLE
+    ? 'https://aleda1faaxt35aum.public.blob.vercel-storage.com/Acebes_Jared_Resume.pdf'
+    : null,
   about: {
     paragraphs: [
       "I'm a CS student at CIT-U in Cebu. I like the parts of software most people skip: the backend that has to stay up, the pipeline that glues models together, the interpreter nobody asked for. I've deployed to the cloud and to on-prem Docker boxes, and I've written a language from scratch, so I'm comfortable at both ends.",

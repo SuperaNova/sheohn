@@ -2,6 +2,7 @@ import { describe, expect, test, vi } from 'vitest';
 import type { TextStreamPart, ToolSet } from 'ai';
 import { GUARDRAIL_FALLBACK_TEXT, createOutputGuard } from './output-guard';
 import type { GuardrailTripKind } from './output-guard';
+import { PHONE_LOOKALIKES, PHONE_SAMPLES } from '../../tests/phone-samples';
 import { PROMPT_CANARY } from './prompts';
 
 type Part = TextStreamPart<ToolSet>;
@@ -195,7 +196,7 @@ describe('createOutputGuard', () => {
     expect(trips).toEqual(['safety']);
   });
 
-  test('counts a content-filter finish but adds no fallback when text was already sent', async () => {
+  test('finishes a reply that was content-filtered midway with the fallback', async () => {
     const { output, trips } = await runGuard([
       { type: 'start-step' } as unknown as Part,
       ...textParts(['x'.repeat(100)]),
@@ -204,8 +205,23 @@ describe('createOutputGuard', () => {
         finishReason: 'content-filter',
       } as unknown as Part,
     ]);
-    expect(joinedText(output)).toBe('x'.repeat(100));
+    expect(joinedText(output)).toBe(
+      `${'x'.repeat(100)}… ${GUARDRAIL_FALLBACK_TEXT}`,
+    );
     expect(trips).toEqual(['safety']);
+  });
+
+  test('sends the fallback once when both filters trip in a step', async () => {
+    const { output, trips } = await runGuard([
+      { type: 'start-step' } as unknown as Part,
+      ...textParts([PROMPT_CANARY]),
+      {
+        type: 'finish-step',
+        finishReason: 'content-filter',
+      } as unknown as Part,
+    ]);
+    expect(joinedText(output)).toBe(GUARDRAIL_FALLBACK_TEXT);
+    expect(trips).toEqual(['output-filter', 'safety']);
   });
 
   test('does not add a fallback on a normal finish', async () => {
@@ -223,4 +239,56 @@ describe('createOutputGuard', () => {
     ]);
     expect(joinedText(output)).toBe('short reply');
   });
+});
+
+describe('createOutputGuard phone numbers', () => {
+  const widest = PHONE_SAMPLES['the widest spacing'] ?? '';
+  const before = 'He can be reached on ';
+  const after = ' during office hours, or so the story goes.';
+
+  test.each(Object.entries(PHONE_SAMPLES))('stops %s', async (_l, sample) => {
+    const { output, trips } = await runGuard(textParts([sample]));
+    expect(joinedText(output)).toContain(GUARDRAIL_FALLBACK_TEXT);
+    expect(trips).toEqual(['output-filter']);
+  });
+
+  test('stops the longest format split at any point', async () => {
+    const reply = `${before}${widest}${after}`;
+    for (let cut = 1; cut < reply.length; cut += 1) {
+      const { output, trips } = await runGuard(textParts(splitAt(reply, cut)));
+      expect(joinedText(output), `cut at ${cut}`).toBe(
+        `${before}${GUARDRAIL_FALLBACK_TEXT}`,
+      );
+      expect(trips).toEqual(['output-filter']);
+    }
+  });
+
+  test('stops the longest format streamed one character at a time', async () => {
+    const { output } = await runGuard(
+      textParts([...`${before}${widest}${after}`]),
+    );
+    expect(joinedText(output)).toBe(`${before}${GUARDRAIL_FALLBACK_TEXT}`);
+  });
+
+  test.each(Object.entries(PHONE_LOOKALIKES))('passes %s', async (_l, text) => {
+    const reply = `${before}${text}${after}`;
+    for (const deltas of [[reply], [...reply]]) {
+      const { output, trips } = await runGuard(textParts(deltas));
+      expect(joinedText(output)).toBe(reply);
+      expect(trips).toEqual([]);
+    }
+  });
+});
+
+test('stops a number left at the end of a stream with no text-end', async () => {
+  const { output, trips } = await runGuard([
+    { type: 'text-start', id: 't1' } as Part,
+    {
+      type: 'text-delta',
+      id: 't1',
+      text: PHONE_SAMPLES['a local number'] ?? '',
+    } as Part,
+  ]);
+  expect(joinedText(output)).toBe(GUARDRAIL_FALLBACK_TEXT);
+  expect(trips).toEqual(['output-filter']);
 });

@@ -1,6 +1,8 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
+import { personalInfo } from '../../src/data/personalInfo';
+import { starters } from '../../src/data/starters';
 
 // Covers the deck's keyboard-driven flows. The agent endpoint is mocked (see mockAgent) so the
 // suite is deterministic and never touches Gemini/Upstash.
@@ -23,6 +25,12 @@ const MOCK_REPLY_BODY =
   sse({ type: 'finish-step' }) +
   sse({ type: 'finish' }) +
   'data: [DONE]\n\n';
+
+// The first chips exist whatever data is switched off.
+const [firstChip, secondChip] = starters.map((s) => s.label) as [
+  string,
+  string,
+];
 
 async function mockAgent(page: Page) {
   await page.route('**/api/chat', async (route) => {
@@ -52,13 +60,13 @@ async function waitForDeck(page: Page) {
     await deckInput(page).blur();
     await deckInput(page).focus();
     await expect(
-      deck(page).getByRole('button', { name: /show me his resume/i }),
+      deck(page).getByRole('button', { name: firstChip }),
     ).toBeVisible();
   }).toPass({ timeout: 15000 });
 
   await page.keyboard.press('Escape');
   await expect(
-    deck(page).getByRole('button', { name: /show me his resume/i }),
+    deck(page).getByRole('button', { name: firstChip }),
   ).toBeHidden();
 }
 
@@ -69,15 +77,41 @@ test.describe('Command deck', () => {
 
     await page.keyboard.press('Control+k');
     await expect(
-      deck(page).getByRole('button', { name: /show me his resume/i }),
+      deck(page).getByRole('button', { name: firstChip }),
     ).toBeVisible();
     // Focus isn't asserted: programmatic focus() is a no-op in a headless, unfocused document,
     // which would flake without signaling a regression.
 
     await page.keyboard.press('Escape');
     await expect(
-      deck(page).getByRole('button', { name: /show me his resume/i }),
+      deck(page).getByRole('button', { name: firstChip }),
     ).toBeHidden();
+  });
+
+  test('offers the resume only while one is available', async ({ page }) => {
+    const count = personalInfo.resumeUrl ? 1 : 0;
+    await page.goto('/');
+    await waitForDeck(page);
+
+    await page.keyboard.press('Control+k');
+    await expect(
+      deck(page).getByRole('button', { name: firstChip }),
+    ).toBeVisible();
+    await expect(
+      deck(page).getByRole('button', { name: /resume/i }),
+    ).toHaveCount(count);
+
+    await deckInput(page).fill('/');
+    await expect(page.getByRole('option').first()).toBeVisible();
+    await expect(page.getByRole('option', { name: /résumé/i })).toHaveCount(
+      count,
+    );
+
+    await deckInput(page).fill('help');
+    await deckInput(page).press('Enter');
+    const output = page.getByRole('log', { name: 'Shell output' });
+    await expect(output).toContainText('theme');
+    await expect(output.getByText(/résumé/i)).toHaveCount(count);
   });
 
   test('runs a slash-command to navigate (offline, no agent)', async ({
@@ -103,14 +137,14 @@ test.describe('Command deck', () => {
     const current = deck(page).locator('button[aria-current="true"]');
 
     await deckInput(page).press('ArrowRight');
-    await expect(current).toHaveText('show me what he built');
+    await expect(current).toHaveText(firstChip);
     await deckInput(page).press('ArrowRight');
-    await expect(current).toHaveText('show me his resume');
+    await expect(current).toHaveText(secondChip);
     await deckInput(page).press('ArrowLeft');
-    await expect(current).toHaveText('show me what he built');
+    await expect(current).toHaveText(firstChip);
 
     await deckInput(page).press('ArrowDown');
-    await expect(current).toHaveText('show me his resume');
+    await expect(current).toHaveText(secondChip);
   });
 
   test('ArrowUp on an empty prompt recalls the last shell command', async ({
@@ -255,7 +289,7 @@ test.describe('Command deck', () => {
     await expect(deck(page).getByText(/Opening Jared's resume/i)).toBeVisible();
 
     await expect(
-      deck(page).getByRole('button', { name: 'show me his resume' }),
+      deck(page).getByRole('button', { name: firstChip }),
     ).toBeVisible();
   });
 

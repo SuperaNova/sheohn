@@ -83,15 +83,17 @@ describe('get_profile', () => {
   test('has no email or phone key and none of the contact values', () => {
     const text = textOf(getProfile());
     const profile = JSON.parse(text) as Record<string, unknown>;
-    expect(Object.keys(profile).sort()).toEqual([
-      'github',
-      'linkedin',
-      'location',
-      'name',
-      'resumeUrl',
-      'siteUrl',
-      'title',
-    ]);
+    expect(Object.keys(profile).sort()).toEqual(
+      [
+        'github',
+        'linkedin',
+        'location',
+        'name',
+        ...(personalInfo.resumeUrl ? ['resumeUrl'] : []),
+        'siteUrl',
+        'title',
+      ].sort(),
+    );
     expect(profile).not.toHaveProperty('email');
     expect(profile).not.toHaveProperty('phone');
     const personal = personalInfo as Record<string, unknown>;
@@ -101,6 +103,20 @@ describe('get_profile', () => {
       }
     }
     expect(text).not.toMatch(/@[a-z0-9-]+\.[a-z]{2,}/i);
+  });
+});
+
+describe('get_profile resume field', () => {
+  const profileFor = (resumeUrl: string | null) =>
+    JSON.parse(textOf(getProfile({ ...personalInfo, resumeUrl }))) as Record<
+      string,
+      unknown
+    >;
+
+  test('is the hosted URL when there is one, otherwise absent', () => {
+    const url = 'https://example.com/resume.pdf';
+    expect(profileFor(url).resumeUrl).toBe(url);
+    expect(profileFor(null)).not.toHaveProperty('resumeUrl');
   });
 });
 

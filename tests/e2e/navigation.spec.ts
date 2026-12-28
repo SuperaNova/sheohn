@@ -1,4 +1,5 @@
 import { test, expect } from './fixtures';
+import { personalInfo } from '../../src/data/personalInfo';
 
 test.describe('Primary navigation', () => {
   test('header links navigate to projects and about', async ({ page }) => {
@@ -17,16 +18,20 @@ test.describe('Primary navigation', () => {
     await expect(page.getByRole('heading', { name: 'About Me' })).toBeVisible();
   });
 
-  test('resume link opens in a new tab', async ({ page }) => {
+  test('links the resume only while one is available', async ({ page }) => {
     await page.goto('/');
 
-    const resumeLink = page.locator('header').getByRole('link', {
-      name: 'Resume',
-    });
-    // href points at the hosted résumé (Vercel Blob / filler), so assert it
-    // resolves to a PDF and opens in a new tab — not a specific local path.
-    await expect(resumeLink).toHaveAttribute('href', /\.pdf($|\?)/);
-    await expect(resumeLink).toHaveAttribute('target', '_blank');
+    const header = page.locator('header');
+    await expect(header.getByRole('link', { name: 'About' })).toBeVisible();
+    const resumeLink = header.getByRole('link', { name: 'Resume' });
+
+    const { resumeUrl } = personalInfo;
+    if (resumeUrl) {
+      await expect(resumeLink).toHaveAttribute('href', resumeUrl);
+      await expect(resumeLink).toHaveAttribute('target', '_blank');
+    } else {
+      await expect(resumeLink).toHaveCount(0);
+    }
   });
 });
 
@@ -92,6 +97,10 @@ test.describe('Header nav semantics', () => {
       await expect(mobileNav).toHaveAttribute(
         'id',
         (await closeButton.getAttribute('aria-controls')) ?? 'missing',
+      );
+
+      await expect(mobileNav.getByRole('link', { name: 'resume' })).toHaveCount(
+        personalInfo.resumeUrl ? 1 : 0,
       );
 
       await mobileNav.getByRole('link', { name: 'now' }).focus();

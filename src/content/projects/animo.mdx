@@ -13,7 +13,6 @@ order: 1
 ---
 
 import { Image } from 'astro:assets';
-import PdfEmbed from '../../components/ui/PdfEmbed.svelte';
 
 ## Overview
 
@@ -91,17 +90,6 @@ In a 72-hour sprint, infrastructure overhead is the enemy of execution.
 
 - **Serverless Backend (Firebase/GCP):** Picked so we did not have to provision servers by hand. Cloud Functions let us deploy separate backend services instantly, and Firestore gave us real-time, zero-config state sync across client devices.
 - **Vertex AI vs. Direct API Calls:** We routed the matching engine through Vertex AI instead of public LLM endpoints. It integrates more tightly with GCP's IAM (Identity and Access Management) and has better native observability in the Google Cloud ecosystem.
-
----
-
-## Project pitch deck
-
-<PdfEmbed
-  client:visible
-  src="https://aleda1faaxt35aum.public.blob.vercel-storage.com/AniMoIntelliJaysAPACSolutionsChallenge.pdf"
-  title="AniMo Pitch Deck"
-  caption="Team IntelliJays"
-/>
 
 ---
 
