@@ -2,6 +2,7 @@ import { readUIMessageStream, type UIMessage, type UIMessageChunk } from 'ai';
 import { flushSync } from 'svelte';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { AgentChat } from './agent-chat.svelte';
+import { REPLY_CUT_OFF } from './chat-guard';
 
 const encoder = new TextEncoder();
 
@@ -39,6 +40,10 @@ function openResponse() {
   };
 }
 
+// A complete reply, which the server always ends with `finish`.
+const replyResponse = (chunks: unknown[]) =>
+  streamResponse([...chunks, { type: 'finish' }]);
+
 function setup(...responses: Response[]) {
   const fetchMock = vi.fn<typeof fetch>();
   for (const response of responses) fetchMock.mockResolvedValueOnce(response);
@@ -61,7 +66,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe('sending', () => {
   test('appends the user message before anything is awaited', () => {
-    const { chat } = setup(streamResponse([]));
+    const { chat } = setup(replyResponse([]));
     const sent = chat.sendMessage({ text: 'hello' });
 
     expect(chat.status).toBe('submitted');
@@ -77,7 +82,7 @@ describe('sending', () => {
 
   test('posts only the text of the history, without textless messages', async () => {
     const { chat, fetchMock } = setup(
-      streamResponse([
+      replyResponse([
         {
           type: 'tool-input-available',
           toolCallId: 'a',
@@ -85,7 +90,7 @@ describe('sending', () => {
           input: {},
         },
       ]),
-      streamResponse([
+      replyResponse([
         {
           type: 'tool-input-available',
           toolCallId: 'b',
@@ -94,7 +99,7 @@ describe('sending', () => {
         },
         ...textChunks('0', 'Opened.'),
       ]),
-      streamResponse([]),
+      replyResponse([]),
     );
     await chat.sendMessage({ text: 'one' });
     await chat.sendMessage({ text: 'two' });
@@ -127,7 +132,7 @@ describe('long conversations', () => {
     const turns = 30;
     const { chat, fetchMock, onError } = setup(
       ...Array.from({ length: turns }, (_, i) =>
-        streamResponse(textChunks('0', `answer ${i}`)),
+        replyResponse(textChunks('0', `answer ${i}`)),
       ),
     );
     for (let i = 0; i < turns; i++) {
@@ -179,6 +184,7 @@ describe('streaming', () => {
       await stream.push(chunk);
       flushSync();
     }
+    await stream.push({ type: 'finish' });
     stream.close();
     await sent;
     flushSync();
@@ -200,8 +206,8 @@ describe('streaming', () => {
       { type: 'finish-step' },
     ];
     const { chat } = setup(
-      streamResponse([...step('first'), ...step('second')]),
-      streamResponse(step('third')),
+      replyResponse([...step('first'), ...step('second')]),
+      replyResponse(step('third')),
     );
     await chat.sendMessage({ text: 'one' });
     await chat.sendMessage({ text: 'two' });
@@ -247,6 +253,7 @@ describe('streaming', () => {
     expect(onToolCall).not.toHaveBeenCalled();
 
     await stream.push(available);
+    await stream.push({ type: 'finish' });
     stream.close();
     await sent;
 
@@ -259,13 +266,12 @@ describe('streaming', () => {
         input: { mode: 'dark' },
       },
     ]);
-    // No finish chunk was sent.
     expect(chat.status).toBe('ready');
   });
 
   test('keeps the name of a dynamic tool and skips provider-executed calls', async () => {
     const { chat, onToolCall } = setup(
-      streamResponse([
+      replyResponse([
         {
           type: 'tool-input-available',
           toolCallId: 'a',
@@ -341,7 +347,7 @@ describe('failures', () => {
     async (_name, chunk, message) => {
       const { chat, onError } = setup(
         streamResponse([...textChunks('0', 'partial'), chunk]),
-        streamResponse(textChunks('0', 'fine')),
+        replyResponse(textChunks('0', 'fine')),
       );
       const statusAtError: string[] = [];
       onError.mockImplementation(() => statusAtError.push(chat.status));
@@ -357,6 +363,78 @@ describe('failures', () => {
       expect(reply(chat).parts[0]).toMatchObject({ text: 'fine' });
     },
   );
+
+  const step = (...chunks: object[]) => [
+    { type: 'start-step' },
+    ...chunks,
+    { type: 'finish-step' },
+  ];
+  const cutOffStreams: [string, object[]][] = [
+    ['ends without finish', textChunks('0', 'partial')],
+    ['ends between steps', step(...textChunks('0', 'partial'))],
+    [
+      'is aborted by the server',
+      [...textChunks('0', 'partial'), { type: 'abort' }],
+    ],
+    [
+      'is aborted and still finishes',
+      [...textChunks('0', 'partial'), { type: 'abort' }, { type: 'finish' }],
+    ],
+  ];
+
+  test.each(cutOffStreams)(
+    'flags a reply that %s, keeps its text and then recovers',
+    async (_name, chunks) => {
+      const { chat, onError } = setup(
+        streamResponse(chunks),
+        replyResponse(textChunks('0', 'fine')),
+      );
+
+      await chat.sendMessage({ text: 'one' });
+      expect(onError).toHaveBeenCalledExactlyOnceWith(new Error(REPLY_CUT_OFF));
+      expect(chat.status).toBe('error');
+      expect(reply(chat).parts[0]).toMatchObject({ text: 'partial' });
+
+      await chat.sendMessage({ text: 'two' });
+      expect(chat.status).toBe('ready');
+      expect(reply(chat).parts[0]).toMatchObject({ text: 'fine' });
+      expect(onError).toHaveBeenCalledOnce();
+    },
+  );
+
+  test.each([
+    ['an empty stream', []],
+    ['an abort before any text', [{ type: 'start' }, { type: 'abort' }]],
+  ])('flags %s', async (_name, chunks) => {
+    const { chat, onError } = setup(streamResponse(chunks));
+    await chat.sendMessage({ text: 'hi' });
+
+    expect(onError).toHaveBeenCalledExactlyOnceWith(new Error(REPLY_CUT_OFF));
+    expect(chat.status).toBe('error');
+    expect(chat.messages).toHaveLength(1);
+  });
+
+  test('accepts a multi-step tool reply with one finish', async () => {
+    const { chat, onError } = setup(
+      replyResponse([
+        { type: 'start' },
+        ...step(
+          {
+            type: 'tool-input-available',
+            toolCallId: 'a',
+            toolName: 'query_jared_memory',
+            input: { query: 'stack' },
+          },
+          { type: 'tool-output-available', toolCallId: 'a', output: {} },
+        ),
+        ...step(...textChunks('0', 'Found it.')),
+      ]),
+    );
+    await chat.sendMessage({ text: 'hi' });
+
+    expect(onError).not.toHaveBeenCalled();
+    expect(chat.status).toBe('ready');
+  });
 
   test('reports a network failure', async () => {
     const { chat, fetchMock, onError } = setup();
