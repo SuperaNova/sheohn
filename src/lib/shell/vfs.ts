@@ -26,7 +26,7 @@ export interface VfsEntry {
   path: string;
 }
 
-type PersonalInfo = typeof personalInfo;
+type PersonalInfo = Omit<typeof personalInfo, 'email'>;
 
 /** A glob-result-shaped record: file path → lazy content loader. */
 export type GlobRecord = Record<string, () => Promise<string>>;
@@ -56,8 +56,8 @@ export function buildFacts(info: PersonalInfo): string[] {
     info.strategicNote,
     `GitHub: ${info.socials.github}`,
     `LinkedIn: ${info.socials.linkedin}`,
-    `Résumé: ${info.resumeUrl}`,
   ];
+  if (info.resumeUrl) facts.push(`Résumé: ${info.resumeUrl}`);
   for (const exp of info.experience) {
     facts.push(
       `${exp.date} — ${exp.role} @ ${exp.organization}: ${exp.description}`,

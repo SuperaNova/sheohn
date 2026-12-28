@@ -125,15 +125,15 @@ export async function searchFactsTool(
 }
 
 // Explicit allowlist: contact details never go through this object.
-export function getProfile(): CallToolResult {
+export function getProfile(info = personalInfo): CallToolResult {
   return toolResult({
-    name: personalInfo.name,
-    title: personalInfo.title,
-    location: personalInfo.location,
+    name: info.name,
+    title: info.title,
+    location: info.location,
     siteUrl: SITE_URL,
-    resumeUrl: personalInfo.resumeUrl,
-    github: personalInfo.socials.github,
-    linkedin: personalInfo.socials.linkedin,
+    ...(info.resumeUrl ? { resumeUrl: info.resumeUrl } : {}),
+    github: info.socials.github,
+    linkedin: info.socials.linkedin,
   });
 }
 

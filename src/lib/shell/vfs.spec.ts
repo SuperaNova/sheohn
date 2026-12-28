@@ -62,6 +62,18 @@ test('buildFacts includes real personalInfo fields, nothing invented', () => {
   expect(facts.some((f) => f.includes('Test Org'))).toBe(true);
 });
 
+test('buildFacts mentions the resume only when there is one', () => {
+  const resumeFacts = (resumeUrl: string | null) =>
+    buildFacts({ ...fakePersonalInfo, resumeUrl }).filter((f) =>
+      /résumé|resume/i.test(f),
+    );
+
+  expect(resumeFacts(fakePersonalInfo.resumeUrl)).toEqual([
+    `Résumé: ${fakePersonalInfo.resumeUrl}`,
+  ]);
+  expect(resumeFacts(null)).toEqual([]);
+});
+
 test('resolvePath handles absolute paths', () => {
   expect(resolvePath('/projects', '/about')).toBe('/about');
 });
